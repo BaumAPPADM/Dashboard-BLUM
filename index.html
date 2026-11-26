@@ -444,7 +444,7 @@ if(PUBLICO){
   let n=0;SAMPLE.rows=[];demo.forEach(([sec,h,c])=>h.forEach((v,i)=>{n++;SAMPLE.rows.push({equipo:"Equipo 1",sector:sec,bloque:"Bloque "+n,fecha:{y:2026,m:10,d:15,H:9,M:4+n*3},hum:v,depth:30,ce:c[i]})}));
   SAMPLE.info={code:"000",agricola:"Agrícola Ejemplo",campo:"Campo 01 Demostración",periodo:"",hmin:36,hmax:48,cemin:0,cemax:1.2};
 }
-const state={evoSel:{ce:"all",hum:"all"},fEq:"all",fCul:"all",vars:{},rows:SAMPLE.rows,info:ceDefault({...SAMPLE.info}),periodoAuto:true,depth:30,merge:false,obsCustom:null,isSample:true,day:"all",names:"",key:null};
+const state={evoSel:{ce:"all",hum:"all",prof:"all"},fEq:"all",fCul:"all",vars:{},rows:SAMPLE.rows,info:ceDefault({...SAMPLE.info}),periodoAuto:true,depth:30,merge:false,obsCustom:null,isSample:true,day:"all",names:"",key:null};
 /* Recuerdo por campo (solo en este navegador): nombre de agrícola y de sectores */
 const PRESETS={};
 function memGet(k){let m=null;try{m=JSON.parse(localStorage.getItem("suelo:"+k)||"null")}catch(e){}return m||PRESETS[k]||null}
@@ -691,9 +691,16 @@ function prepared(){
   const nDaysFile=new Set(state.rows.map(r=>dayOf(r.fecha)).filter(Boolean)).size;
   // otras mediciones: humedad a otras profundidades y cualquier otro tipo de medición del Excel
   const series=[];const info=state.info;
+  // perfil por profundidad (calicatas): cuando hay 2 o más profundidades habituales
+  let prof=null;
+  if(!state.merge&&dc.major.length>=2){const deps=dc.major.slice().sort((a,b)=>a-b);const mp=new Map();
+    src0.forEach(r=>{if(r.hum==null||!deps.includes(r.depth))return;const k=r.equipo+"|"+r.sector+"|"+r.bloque;let o=mp.get(k);if(!o){o={equipo:r.equipo,sector:r.sector,bloque:r.bloque,v:{},t:{}};mp.set(k,o)}
+      const t=fkey(r.fecha);if(o.t[r.depth]==null||t>=o.t[r.depth]){o.v[r.depth]=r.hum;o.t[r.depth]=t}});
+    const bs=[...mp.values()].sort((a,b)=>natCmp(a.equipo,b.equipo)||natCmp(a.sector,b.sector)||natCmp(a.bloque,b.bloque));
+    if(bs.length)prof={deps,blocks:bs}}
   const mkSeries=(meta,get)=>{const mp=new Map();src0.forEach(r=>{const v=get(r);if(v==null)return;const k=r.equipo+"|"+r.sector+"|"+r.bloque;const p=mp.get(k);if(!p||fkey(r.fecha)>=fkey(p.fecha))mp.set(k,{equipo:r.equipo,sector:r.sector,bloque:r.bloque,fecha:r.fecha,v})});
     const bs=[...mp.values()].sort((a,b)=>natCmp(a.equipo,b.equipo)||natCmp(a.sector,b.sector)||natCmp(a.bloque,b.bloque));if(bs.length)series.push({...meta,blocks:bs})};
-  if(!state.merge)dc.major.filter(d=>d!==ref).forEach(d=>mkSeries({label:`% Humedad ${fnum(d)} cm`,unit:"%",min:info.hmin,max:info.hmax,hum:true},r=>r.hum!=null&&r.depth===d?r.hum:null));
+  if(!state.merge&&!prof)dc.major.filter(d=>d!==ref).forEach(d=>mkSeries({label:`% Humedad ${fnum(d)} cm`,unit:"%",min:info.hmin,max:info.hmax,hum:true},r=>r.hum!=null&&r.depth===d?r.hum:null));
   Object.entries(state.vars||{}).filter(([k])=>!isAforo(k)&&!isPres(k)).forEach(([k,m])=>mkSeries({...m},r=>r.vx&&r.vx[k]!=null?r.vx[k]:null));
   series.forEach(se=>{const vals=se.blocks.map(b=>b.v);const mx=Math.max(...vals.map(Math.abs));se.dec=mx<10?2:mx<100?1:0;se.fmt=v=>v==null?"–":rnd(v,se.dec).toFixed(se.dec).replace(".",",");
     se.band=se.min!=null&&se.max!=null&&!(se.hum&&genericH(info))});
@@ -710,7 +717,16 @@ function prepared(){
     const multi=new Set([...byG.values()].map(G=>G.equipo)).size>1;
     const groups=[...byG.values()].sort((a,b)=>natCmp(a.equipo,b.equipo)||natCmp(a.sector,b.sector)).map(G=>({name:(multi?(G.equipo||"").replace(/^Equipo /,"Eq. ")+" · ":"")+G.sector,pts:[...G.d.keys()].sort().map(d=>({f:toF(d),v:avg(G.d.get(d))}))})).filter(G=>G.pts.length);
     return{fine,days,nDays:new Set(days.map(k=>fine?k/100|0:k)).size,total:days.map(d=>({f:toF(d),v:avg(byD.get(d)),n:byD.get(d).length})),groups}};
-  return{rows,blocks,ref,multi:blocks.length<rows.length,allBlocks,nDaysFile,series,riego:null,evoCE:evo("ce"),evoH:evo("hum")};
+  let evoP=null;
+  if(prof){const byDep=new Map(),byD=new Map();
+    evoSrc.forEach(r=>{if(r.hum==null||!prof.deps.includes(r.depth)||!r.fecha)return;const d=tkey(r.fecha);(byD.get(d)||byD.set(d,[]).get(d)).push(r.hum);
+      let G=byDep.get(r.depth);if(!G){G=new Map();byDep.set(r.depth,G)}(G.get(d)||G.set(d,[]).get(d)).push(r.hum)});
+    const days=[...byD.keys()].sort();const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;const toF=k=>fine?({y:k/1e6|0,m:(k/1e4|0)%100,d:(k/100|0)%100,H:k%100,M:0}):({y:k/1e4|0,m:(k/100|0)%100,d:k%100,H:12,M:0});
+    const bySec=new Map();evoSrc.forEach(r=>{if(r.hum==null||!prof.deps.includes(r.depth)||!r.fecha)return;const g=r.equipo+"|"+r.sector;let G=bySec.get(g);if(!G){G={name:r.sector,d:new Map()};bySec.set(g,G)}const d=dayOf(r.fecha);(G.d.get(d)||G.d.set(d,[]).get(d)).push(r.hum)});
+    prof.secTrend=[...bySec.values()].map(G=>{const ks=[...G.d.keys()].sort();if(ks.length<2)return null;const a=avg(G.d.get(ks[0])),b=avg(G.d.get(ks[ks.length-1]));return{name:G.name,a,b,da:ks[0],db:ks[ks.length-1]}}).filter(Boolean);
+    if(days.length>=2)evoP={fine,days,nDays:new Set(days.map(k=>fine?k/100|0:k)).size,total:days.map(d=>({f:toF(d),v:avg(byD.get(d))})),
+      groups:prof.deps.map(dp=>{const G=byDep.get(dp)||new Map();return{name:`${fnum(dp)} cm`,color:DEP_COLORS[prof.deps.indexOf(dp)%DEP_COLORS.length],pts:[...G.keys()].sort().map(d=>({f:toF(d),v:avg(G.get(d))}))}}).filter(g=>g.pts.length)}}
+  return{rows,blocks,ref,multi:blocks.length<rows.length,allBlocks,nDaysFile,series,riego:null,evoCE:evo("ce"),evoH:prof?null:evo("hum"),prof,evoP};
 }
 const stat=a=>{const v=a.filter(x=>x!=null&&!isNaN(x));if(!v.length)return null;return{avg:v.reduce((s,x)=>s+x,0)/v.length,min:Math.min(...v),max:Math.max(...v),n:v.length}};
 function estado(h,hmin,hmax){if(h==null)return["Sin dato","na"];if(hmin!=null&&h<hmin)return["Bajo rango","low"];if(hmax!=null&&h>hmax)return["Sobre rango","high"];return["En rango",""]}
@@ -839,6 +855,16 @@ function observaciones(P,info){
     if(r!=null)out.push([Math.abs(r)<0.3?"La presión de válvula no explica el caudal.":r>=0.6?"La presión de válvula explica buena parte del caudal.":"Relación débil entre presión y caudal.",`En ${pp.length} bloques con ambas mediciones la correlación es ${f2(r)}. ${Math.abs(r)<0.3?"Bloques con presión parecida entregan caudales distintos.":r>=0.6?"Los bloques con más presión entregan más caudal.":"Hay algo de relación, pero con varias excepciones."}`]);
     const pb=bs.filter(b=>b.flags.some(f=>/Presión/.test(f)));if(pb.length)out.push([`${pb.length} ${pb.length===1?"válvula":"válvulas"} fuera de su rango de presión.`,lista(pb.slice(0,8).map(b=>`${b.full} (${f2(b.pm)} bar)`))+"."]);
   }
+  if(P.prof){const PR=P.prof;const avgD=d=>{const v=PR.blocks.map(o=>o.v[d]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+    out.push(["Perfil promedio de las calicatas.",PR.deps.map(d=>`${fnum(d)} cm: ${f1(avgD(d))} %`).join(" · ")+`. ${avgD(PR.deps[PR.deps.length-1])>avgD(PR.deps[0])+3?"La humedad aumenta con la profundidad.":avgD(PR.deps[PR.deps.length-1])<avgD(PR.deps[0])-3?"La humedad disminuye con la profundidad.":"La humedad es pareja en el perfil."}`]);
+    if(!genericH(info)&&info.hmin!=null){const by={};PR.blocks.forEach(o=>{const[dg]=profDiag(o,PR.deps,info);(by[dg]=by[dg]||[]).push(`${o.sector} · ${o.bloque}`)});
+      const txt={"Superficie seca":"la capa de 30 cm está bajo el óptimo mientras más abajo hay agua: riegos cortos o muy espaciados.","Exceso en profundidad":"la capa más profunda supera el óptimo: el agua se va bajo la zona de raíces (riegos largos o percolación).","Perfil seco":"todo el perfil está bajo el óptimo.","Perfil saturado":"todo el perfil está sobre el óptimo.","Exceso en superficie":"la capa superficial supera el óptimo.","Revisar perfil":"el perfil mezcla capas dentro y fuera del óptimo."};
+      Object.entries(by).filter(([k])=>k!=="Perfil en rango").forEach(([k,l])=>out.push([`${k}: ${l.length} ${l.length===1?"calicata":"calicatas"}.`,`${lista(l.slice(0,8))}${l.length>8?` y ${l.length-8} más`:""}: ${txt[k]||""}`]));
+      if(by["Perfil en rango"])out.push([`Perfil en rango: ${by["Perfil en rango"].length} de ${PR.blocks.length} calicatas.`,`Todas sus profundidades están dentro del óptimo (${fnum(info.hmin)}–${fnum(info.hmax)} %).`])}}
+  if(P.prof&&P.prof.secTrend&&P.prof.secTrend.length){const fdk=k=>pad(k%100)+"-"+pad((k/100|0)%100);const ch=P.prof.secTrend.filter(x=>Math.abs(x.b-x.a)>=8).sort((x,y)=>(x.b-x.a)-(y.b-y.a));
+    if(ch.length)ch.forEach(x=>out.push([`${x.name}: el perfil ${x.b<x.a?"se está secando":"está subiendo de humedad"}.`,`El promedio de sus calicatas (todas las profundidades) pasó de ${f1(x.a)} % el ${fdk(x.da)} a ${f1(x.b)} % el ${fdk(x.db)}.${!genericH(info)&&info.hmin!=null&&x.b<info.hmin?` Ya está bajo el mínimo de ${fnum(info.hmin)} %.`:""}`]))}
+  if(P.evoP)P.evoP.groups.forEach(g=>{if(g.pts.length<2)return;const a=g.pts[0],b=g.pts[g.pts.length-1];const d=b.v-a.v;const tol=Math.max(Math.abs(a.v)*0.06,1);
+    out.push([`Humedad a ${g.name}: ${Math.abs(d)<tol?"estable":d>0?"al alza":"a la baja"}.`,`Pasó de ${f1(a.v)} % el ${fdm(a.f)} a ${f1(b.v)} % el ${fdate(b.f)}.`])});
   [[P.evoCE,"CE","dS/m",f2],[P.evoH,`Humedad a ${fnum(ref)} cm`,"%",f1]].forEach(([E,lab,u,fm])=>{if(!E)return;const a=E.total[0],b=E.total[E.total.length-1];const d=b.v-a.v;const tol=Math.max(Math.abs(a.v)*0.1,lab==="CE"?0.02:0.5);
     let t=`El promedio del campo pasó de ${fm(a.v)} ${u} el ${fdm(a.f)} a ${fm(b.v)} ${u} el ${fdate(b.f)} (${E.fine?`${E.nDays} días de lecturas`:`${E.days.length} fechas`}).`;
     if(E.fine){const vs=E.total.map(q=>q.v);const mxp=E.total[vs.indexOf(Math.max(...vs))],mnp=E.total[vs.indexOf(Math.min(...vs))];t+=` Máximo ${fm(mxp.v)} ${u} (${fdm(mxp.f)} ${pad(mxp.f.H)}:00) y mínimo ${fm(mnp.v)} ${u} (${fdm(mnp.f)} ${pad(mnp.f.H)}:00).`}
@@ -959,14 +985,24 @@ function render(){
     $("evoSecWrap").hidden=gnames.length<2;
     $("evoSec").innerHTML=`<option value="all">Todos los sectores</option>`+gnames.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
     $("evoSec").value=state.evoSel.ce===state.evoSel.hum&&gnames.concat("all").includes(state.evoSel.ce)?state.evoSel.ce:"all";}
+  if(P.prof){const PR=P.prof;const w=el("div");const h=el("h2","sec","Perfil de humedad por profundidad (calicatas)");h.style.marginTop=cur.c.children.length?"16pt":"0";w.append(h);
+    w.append(el("div","legend",PR.deps.map((d,j)=>`<span><i class="dot" style="border-radius:50%;background:${DEP_COLORS[j%DEP_COLORS.length]}"></i>${fnum(d)} cm</span>`).join("")+(genericH(info)?"":`<span><i class="band"></i>Rango óptimo</span>`)));
+    const pc=profileChart(PR,info);pc.style.marginTop="4pt";w.append(pc);
+    w.append(el("div","note","Última lectura de cada calicata en cada profundidad. La línea vertical une los valores de una misma calicata."));flow(w);
+    const t=el("table","t");t.innerHTML=`<colgroup><col style="width:${Math.max(150,300-PR.deps.length*55)}pt">${PR.deps.map(()=>`<col style="width:52pt">`).join("")}<col></colgroup><thead><tr><th>Calicata</th>${PR.deps.map(d=>`<th class="r">${fnum(d)} cm</th>`).join("")}<th class="c">Diagnóstico</th></tr></thead><tbody></tbody>`;
+    const hd=el("h2","sec","Detalle del perfil por calicata");hd.style.marginTop="14pt";flow(hd);flow(t);let tbP=t.tBodies[0];const headP=t.innerHTML.replace(/<tbody>[\s\S]*<\/tbody>/,"<tbody></tbody>");
+    PR.blocks.forEach(o=>{const[dg,cl]=profDiag(o,PR.deps,info);const lo=genericH(info)?null:info.hmin,hi=genericH(info)?null:info.hmax;
+      const tr=el("tr",null,`<td>${esc(o.sector)} · ${esc(o.bloque)}</td>${PR.deps.map(d=>{const v=o.v[d];const out=v!=null&&lo!=null&&(v<lo||v>hi);return`<td class="r${out?" b":""}"${out?` style="color:${v<lo?"#8a5a00":"#2c5a8c"}"`:""}>${f1(v)}</td>`}).join("")}<td class="c"><span class="pill ${cl}">${esc(dg)}</span></td>`);
+      tbP.append(tr);if(cur.c.scrollHeight>LIMIT+1){tr.remove();cur=pageShell();pages.push(cur);stage.append(cur.p);const t2=el("table","t",headP);cur.c.append(t2);tbP=t2.tBodies[0];tbP.append(tr)}})}
   {const secs=[];
+    if(P.evoP)secs.push({k:"prof",E:{...P.evoP,totLabel:"Promedio del perfil"},thickG:true,title:"Evolución de la humedad por profundidad",unit:"%",fmt:f1,max:genericH(info)?null:info.hmax,min:genericH(info)?null:info.hmin,lim:genericH(info)||info.hmin==null?"":`Rango óptimo ${fnum(info.hmin)}–${fnum(info.hmax)} %`});
     if(P.evoCE)secs.push({k:"ce",E:P.evoCE,title:"Evolución de la conductividad eléctrica (CE)",unit:"dS/m",fmt:f2,max:info.cemax!=null&&info.cemax-(info.cemin??0)<50?info.cemax:null,min:null,lim:info.cemax!=null&&info.cemax-(info.cemin??0)<50?`Óptimo máx. ${fnum(info.cemax)} dS/m`:""});
     if(P.evoH)secs.push({k:"hum",E:P.evoH,title:`Evolución de la humedad a ${fnum(P.ref)} cm`,unit:"%",fmt:f1,max:genericH(info)?null:info.hmax,min:genericH(info)?null:info.hmin,lim:genericH(info)||info.hmin==null?"":`Rango óptimo ${fnum(info.hmin)}–${fnum(info.hmax)} %`});
     secs.forEach((S,i)=>{const w=el("div");const h=el("h2","sec",S.title);h.style.marginTop=cur.c.children.length?"16pt":"0";w.append(h);
       let sel=state.evoSel[S.k];if(sel!=="all"&&!S.E.groups.some(g=>g.name===sel))sel=state.evoSel[S.k]="all";
-      if(S.E.groups.length>1){const f=el("div","evo-f");f.innerHTML=`<span class="evo-l">Ver sector:</span>`+[["all","Todos"]].concat(S.E.groups.map(g=>[g.name,g.name])).map(([v,t],i)=>`<button type="button" data-k="${S.k}" data-g="${esc(v)}" aria-pressed="${sel===v}"${i?` style="--c:${EVO_COLORS[(i-1)%8]}"`:""}>${esc(t)}</button>`).join("");w.append(f)}
+      if(S.E.groups.length>1){const f=el("div","evo-f");f.innerHTML=`<span class="evo-l">${S.k==="prof"?"Ver profundidad:":"Ver sector:"}</span>`+[["all","Todos"]].concat(S.E.groups.map(g=>[g.name,g.name])).map(([v,t],i)=>`<button type="button" data-k="${S.k}" data-g="${esc(v)}" aria-pressed="${sel===v}"${i?` style="--c:${gCol(S.E.groups[i-1],i-1)}"`:""}>${esc(t)}</button>`).join("");w.append(f)}
       const c=evoChart(S.E,{...S,focus:sel==="all"?null:sel});w.append(el("div","legend",evoLegend(S.E,c.showG,S.unit,S.lim,c)));c.ch.style.marginTop="4pt";w.append(c.ch);
-      w.append(el("div","note",`${c.focusG?`Sector mostrado: ${c.focusG.name}. `:""}${S.E.fine?`Lectura a lectura (promedio por hora de los bloques), ${S.E.nDays} días`:`Promedio de los bloques medidos en cada fecha (${S.E.days.length} fechas)`}.${S.E.groups.length>8?" Hay más de 8 sectores, por eso se muestra solo el promedio del campo.":""}`));flow(w)})}
+      w.append(el("div","note",`${c.focusG?`${S.k==="prof"?"Profundidad":"Sector"} mostrado: ${c.focusG.name}. `:""}${S.E.fine?`Lectura a lectura (promedio por hora de los bloques), ${S.E.nDays} días`:`Promedio de los bloques medidos en cada fecha (${S.E.days.length} fechas)`}.${S.E.groups.length>8?" Hay más de 8 sectores, por eso se muestra solo el promedio del campo.":""}`));flow(w)})}
   if(P.riego){const RB=P.riego;const pct=(a,b)=>b?Math.round(a/b*100):0;
     const w1=el("div");const h=el("h2","sec","Bloques de riego: presión de válvula y aforos");w1.append(h);
     w1.append(el("div","note",`Cada bloque de riego es una válvula (sector). ${RB.f0&&dayOf(RB.f0)===dayOf(RB.f1)?`Mediciones del ${fdate(RB.f0)}`:`Mediciones del ${fdm(RB.f0)} al ${fdate(RB.f1)}`}.`));
@@ -1074,7 +1110,7 @@ function setStatus(id,cls,html){const s=$(id);s.hidden=false;s.className="status
 /* ---------- Carga de archivo ---------- */
 function selectCampo(i){
   const C=state.campos[i];state.campoIdx=i;
-  state.rows=C.rows;state.key=C.key;state.obsCustom=null;state.merge=false;state.fEq="all";state.fCul="all";state.evoSel={ce:"all",hum:"all"};state.vars=C.vars||{};state.raw=C.raw||[];state.tsr=C.tsr||null;
+  state.rows=C.rows;state.key=C.key;state.obsCustom=null;state.merge=false;state.fEq="all";state.fCul="all";state.evoSel={ce:"all",hum:"all",prof:"all"};state.vars=C.vars||{};state.raw=C.raw||[];state.tsr=C.tsr||null;
   const mem=memGet(C.key);
   state.info=ceDefault({code:"",agricola:"",campo:"",periodo:"",hmin:null,hmax:null,cemin:null,cemax:null,...C.info});
   if(mem?.agricola)state.info.agricola=mem.agricola;if(mem?.campo)state.info.campo=mem.campo;
@@ -1150,10 +1186,11 @@ const decOf=T=>{const mx=Math.max(...T.rd.map(r=>Math.abs(r.v)),0);return mx<10?
 const fmtT=(T,v)=>{if(v==null)return"–";if(Math.abs(v)>=10000)return NF.format(Math.round(v));const d=decOf(T);let s=rnd(v,d).toFixed(d);if(d&&/\.0+$/.test(s)&&T.rd.every(r=>Number.isInteger(r.v)))s=String(Math.round(v));return s.replace(".",",")};
 
 const EVO_COLORS=["#2e8c85","#c0532b","#2f6fdf","#b8860b","#7a4fb5","#3a7d44","#d1477a","#5d716e"];
+const DEP_COLORS=["#77cfc9","#2e8c85","#0b4f4a","#002e2b"];const gCol=(g,i)=>g.color||EVO_COLORS[i%8];
 function evoChart(E0,opt){
   const X0=33,W=469.8,TOP=12,H=128,yB=TOP+H+4.5;const ch=el("div","chart");ch.style.height=(yB+14)+"pt";
   const fi=opt.focus!=null?E0.groups.findIndex(g=>g.name===opt.focus):-1;const focusG=fi>=0?E0.groups[fi]:null;
-  const E=focusG?{...E0,total:focusG.pts,groups:[]}:E0;const refL=focusG?E0.total:null;const mainColor=focusG?EVO_COLORS[fi%8]:"#002e2b";
+  const E=focusG?{...E0,total:focusG.pts,groups:[]}:E0;const refL=focusG?E0.total:null;const mainColor=focusG?gCol(focusG,fi):"#002e2b";
   const showG=E.groups.length>1&&E.groups.length<=8;const all=E.total.map(p=>p.v).concat(showG?E.groups.flatMap(g=>g.pts.map(p=>p.v)):[]).concat(refL?refL.map(p=>p.v):[]);
   const dmin=Math.min(...all),dmax=Math.max(...all);const sp=Math.max(dmax-dmin,Math.abs(dmax)*0.1,0.01);
   let lo0=dmin-sp*0.25,hi0=dmax+sp*0.25;if(opt.max!=null&&opt.max>hi0&&opt.max<=dmax+sp*2)hi0=opt.max+sp*0.05;if(opt.min!=null&&opt.min<lo0&&opt.min>=dmin-sp*2)lo0=opt.min-sp*0.05;
@@ -1164,16 +1201,40 @@ function evoChart(E0,opt){
   [[opt.max],[opt.min]].forEach(([v])=>{if(v==null||v<=y0||v>=y1)return;const ln=el("div","lim");ln.style.cssText=`left:${X0}pt;width:${W}pt;top:${y(v)}pt`;ch.append(ln)});
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("width","510.3pt");svg.setAttribute("height",yB+"pt");svg.setAttribute("viewBox",`0 0 510.3 ${yB}`);
   const line=(pts,color,w,dash)=>{if(pts.length<2)return;const pl=document.createElementNS("http://www.w3.org/2000/svg","polyline");pl.setAttribute("points",pts.map(p=>x(tsOf(p.f))+","+y(p.v)).join(" "));pl.setAttribute("fill","none");pl.setAttribute("stroke",color);pl.setAttribute("stroke-width",w);pl.setAttribute("stroke-linejoin","round");if(dash)pl.setAttribute("stroke-dasharray",dash);svg.append(pl)};
-  if(showG)E.groups.forEach((g,i)=>line(g.pts,EVO_COLORS[i%8],"1.1"));if(refL)line(refL,"#9aa8a6","1.1","3 2");line(E.total,mainColor,"2.2");ch.append(svg);
-  if(showG)E.groups.forEach((g,i)=>g.pts.forEach(p=>{const d=el("div","ab");d.style.cssText=`left:${x(tsOf(p.f))-1.8}pt;top:${y(p.v)-1.8}pt;width:3.6pt;height:3.6pt;border-radius:50%;background:${EVO_COLORS[i%8]}`;ch.append(d)}));
+  if(showG)E.groups.forEach((g,i)=>line(g.pts,gCol(g,i),opt.thickG?"1.8":"1.1"));if(refL)line(refL,"#9aa8a6","1.1","3 2");line(E.total,mainColor,"2.2");ch.append(svg);
+  if(showG)E.groups.forEach((g,i)=>g.pts.forEach(p=>{const d=el("div","ab");d.style.cssText=`left:${x(tsOf(p.f))-1.8}pt;top:${y(p.v)-1.8}pt;width:3.6pt;height:3.6pt;border-radius:50%;background:${gCol(g,i)}`;ch.append(d)}));
   const many=E.total.length>14,dense=E.total.length>40;E.total.forEach((p,i)=>{const cx=x(tsOf(p.f)),cy=y(p.v);if(dense&&i!==E.total.length-1)return;const d=el("div","dot");if(focusG)d.style.background=mainColor;d.style.left=(cx-3.15)+"pt";d.style.top=(cy-3.15)+"pt";ch.append(d);
     if(!many||i===0||i===E.total.length-1){const t=el("div","vl",opt.fmt(p.v));t.style.left=(cx-12)+"pt";t.style.top=(cy-11.4)+"pt";t.style.fontWeight="700";ch.append(t)}});
   const WD=["Do","Lu","Ma","Mi","Ju","Vi","Sa"];const lbl=f=>E.fine?`${WD[new Date(f.y,f.m-1,f.d).getDay()]} ${pad(f.d)}/${pad(f.m)}`:fdm(f);
   let lastX=-99,lastD=null;E.total.forEach((p,i)=>{if(E.fine&&dayOf(p.f)===lastD)return;const cx=x(tsOf(p.f));if(cx-lastX<30&&i!==E.total.length-1)return;lastX=cx;lastD=dayOf(p.f);const xl=el("div","xl",lbl(p.f));xl.style.width="30pt";xl.style.left=(cx-15)+"pt";xl.style.top=yB+"pt";ch.append(xl)});
   return{ch,showG,focusG,mainColor};
 }
+function profDiag(o,deps,info){const lo=genericH(info)?null:info.hmin,hi=genericH(info)?null:info.hmax;const vs=deps.map(d=>o.v[d]).filter(v=>v!=null);if(!vs.length)return["Sin dato","na"];
+  if(lo==null||hi==null){return["Sin rango","na"]}
+  const top=o.v[deps[0]],bot=o.v[deps[deps.length-1]];
+  if(vs.every(v=>v>=lo&&v<=hi))return["Perfil en rango",""];
+  if(vs.every(v=>v<lo))return["Perfil seco","low"];
+  if(vs.every(v=>v>hi))return["Perfil saturado","high"];
+  if(bot!=null&&bot>hi)return["Exceso en profundidad","high"];
+  if(top!=null&&top<lo)return["Superficie seca","low"];
+  if(top!=null&&top>hi)return["Exceso en superficie","high"];
+  return["Revisar perfil","low"]}
+function profileChart(prof,info){
+  const X0=33,W=469.8,TOP=14,H=118,yB=TOP+H+4.7;const B=prof.blocks;const ch=el("div","chart");ch.style.height=(yB+22)+"pt";
+  const vals=B.flatMap(o=>prof.deps.map(d=>o.v[d]).filter(v=>v!=null));const dmin=Math.min(...vals),dmax=Math.max(...vals);
+  const gen=genericH(info);const lo=gen?null:info.hmin,hi=gen?null:info.hmax;const sp=Math.max(dmax-dmin,Math.abs(dmax)*0.1,0.5);
+  let lo0=dmin-sp*0.15,hi0=dmax+sp*0.15;if(lo!=null&&lo<lo0&&lo>=dmin-sp)lo0=lo-sp*0.05;if(hi!=null&&hi>hi0&&hi<=dmax+sp)hi0=hi+sp*0.05;
+  const step=niceStep((hi0-lo0)/5,[0.1,0.2,0.25,0.5,1,2,2.5,5,10,20,25,50]);let y0=Math.floor(lo0/step+1e-9)*step,y1=Math.ceil(hi0/step-1e-9)*step;if(y0<0&&dmin>=0)y0=0;if(y1>100&&dmax<=100)y1=100;
+  const y=v=>TOP+H-(v-y0)/(y1-y0)*H;
+  if(lo!=null&&hi!=null){const a=Math.max(lo,y0),b=Math.min(hi,y1);if(b>a){const band=el("div","ab");band.style.cssText=`left:${X0}pt;width:${W}pt;top:${y(b)}pt;height:${y(a)-y(b)}pt;background:var(--band)`;ch.append(band);
+    const bl=el("div","bandlbl",`Rango óptimo ${fnum(lo)}–${fnum(hi)} %`);bl.style.right=(510.3-X0-W+3.4)+"pt";bl.style.top=(y(b)-8.6)+"pt";ch.append(bl)}}
+  for(let v=y0,gi=0;v<=y1+1e-9&&gi<13;v+=step,gi++){const g=el("div","gl");g.style.cssText=`left:${X0}pt;width:${W}pt;top:${y(v)}pt`;ch.append(g);const l=el("div","yl",fnum(rnd(v,4)));l.style.left=(X0-24.5)+"pt";l.style.top=(y(v)-4.2)+"pt";ch.append(l)}
+  const s2=slots(B,W);const n=prof.deps.length;const off=Math.min(s2.sw*0.22,5.5);
+  B.forEach((o,i)=>{const cx=X0+s2.xs[i];const vs=prof.deps.map(d=>o.v[d]).filter(v=>v!=null);if(vs.length>1){const ln=el("div","ab");ln.style.cssText=`left:${cx-0.4}pt;width:0;top:${y(Math.max(...vs))}pt;height:${y(Math.min(...vs))-y(Math.max(...vs))}pt;border-left:.8pt solid #b9c6c4`;ch.append(ln)}
+    prof.deps.forEach((d,j)=>{const v=o.v[d];if(v==null)return;const px=cx+(j-(n-1)/2)*off;const dot=el("div","ab");dot.style.cssText=`left:${px-3}pt;top:${y(v)-3}pt;width:6pt;height:6pt;border-radius:50%;background:${DEP_COLORS[j%DEP_COLORS.length]};border:.6pt solid #fff`;ch.append(dot)})});
+  axisGroups(ch,B,s2,X0,yB);return ch}
 function evoLegend(E,showG,unit,limTxt,c){if(c&&c.focusG)return`<span><i class="dot" style="border-radius:50%;background:${c.mainColor}"></i>${esc(c.focusG.name)}${unit?" ("+esc(unit)+")":""}</span><span><i style="width:10pt;height:0;border-top:1.2pt dashed #9aa8a6;vertical-align:2pt"></i>Promedio del campo</span>${limTxt?`<span><i style="width:10pt;height:0;border-top:1pt dashed #c0532b;vertical-align:2pt"></i>${esc(limTxt)}</span>`:""}`;
-  return`<span><i class="dot" style="border-radius:50%"></i>Promedio del campo${unit?" ("+esc(unit)+")":""}</span>${showG?E.groups.map((g,i)=>`<span><i style="width:9pt;height:0;border-top:1.6pt solid ${EVO_COLORS[i%8]};vertical-align:2pt"></i>${esc(g.name)}</span>`).join(""):""}${limTxt?`<span><i style="width:10pt;height:0;border-top:1pt dashed #c0532b;vertical-align:2pt"></i>${esc(limTxt)}</span>`:""}`}
+  return`<span><i class="dot" style="border-radius:50%"></i>${E.totLabel||"Promedio del campo"}${unit?" ("+esc(unit)+")":""}</span>${showG?E.groups.map((g,i)=>`<span><i style="width:9pt;height:0;border-top:1.6pt solid ${gCol(g,i)};vertical-align:2pt"></i>${esc(g.name)}</span>`).join(""):""}${limTxt?`<span><i style="width:10pt;height:0;border-top:1pt dashed #c0532b;vertical-align:2pt"></i>${esc(limTxt)}</span>`:""}`}
 function lineChart(T){
   const X0=33,W=469.8,TOP=14,H=118,yB=TOP+H+4.5;
   const ch=el("div","chart");ch.style.height=(yB+14)+"pt";
