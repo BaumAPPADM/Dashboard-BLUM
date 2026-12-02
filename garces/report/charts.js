@@ -206,7 +206,8 @@ dash.draw('semTotal', (el) => {
       .on('mouseleave', () => t.hide());
   });
   svg.append('line').attr('x1', 36).attr('x2', W - 8).attr('y1', y(meta)).attr('y2', y(meta)).style('stroke', BL.bosque).attr('stroke-width', 2).style('stroke-dasharray', '6 4');
-  svg.append('text').attr('x', W - 8).attr('y', y(meta) - 6).attr('text-anchor', 'end').attr('class', 'strong').text(`Meta: ${fint(meta)} bloques (5 por campo)`);
+  const lm = svg.append('text').attr('x', 42).attr('y', y(meta) - 6).attr('class', 'strong').text(`Meta: ${fint(meta)} bloques (5 por campo)`);
+  lm.clone(true).lower().style('stroke', 'var(--color-panel)').style('stroke-width', 4);
 });
 
 // Contorno convexo propio (cadena monótona)

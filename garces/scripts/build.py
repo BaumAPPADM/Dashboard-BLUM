@@ -5,16 +5,15 @@ from crypto_util import encrypt
 R = os.path.join(os.path.dirname(__file__), '..', 'report')
 def rd(n): return open(os.path.join(R, n), encoding='utf-8').read()
 
-MESES_VENTANA = 2
+# Inicio del período evaluado (Berni, 02-12-2026: todo octubre y noviembre hasta la fecha)
+PERIODO_DESDE = '2026-10-01'
 
 
 def build(work, out_dir, user, password, actualizado):
     datos = {k: json.load(open(os.path.join(work, f))) for k, f in [('lecturas', 'lecturas_garces.json'), ('bloques', 'bloques_garces.json')]}
-    # Ventana de evaluación: los últimos MESES_VENTANA meses hasta la última medición
+    # Período evaluado: desde PERIODO_DESDE hasta la última medición
     hasta = max(r['dia'] for r in datos['lecturas'])
-    y, m, d = map(int, hasta.split('-')); m -= MESES_VENTANA
-    while m < 1: m += 12; y -= 1
-    desde = f'{y:04d}-{m:02d}-{min(d, 28):02d}'
+    desde = PERIODO_DESDE
     datos['lecturas'] = [r for r in datos['lecturas'] if r['dia'] >= desde]
     MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
     fd = lambda x: f"{int(x[8:10])} {MES[int(x[5:7]) - 1]}"

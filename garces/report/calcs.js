@@ -1,4 +1,4 @@
-// Cálculos sobre las lecturas de BLUM (Baumsystem) de los campos de Ag. Garcés, últimos 2 meses
+// Cálculos sobre las lecturas de BLUM (Baumsystem) de los campos de Ag. Garcés, período evaluado (desde el 01-10-2026)
 dash.calc('general', {
   inputs: ['lecturas', 'bloques'], title: 'Resumen por campo',
   description: 'Por campo con mediciones: lecturas usadas, bloques medidos de los bloques del campo, período, lecturas excluidas y corregidas; la fila Total suma todos los campos.',
@@ -314,7 +314,7 @@ window.GXP = {PROTO, rangoSem, metaAf};
 
 dash.calc('bloque_semana', {
   inputs: ['lecturas', 'periodo'], title: 'Bloques medidos por semana',
-  description: 'Cada bloque medido en cada semana (lunes a domingo) desde la primera semana completa del período evaluado (2 meses hasta la última medición): aforos, presiones de válvula y de cola registradas, meta de aforos de esa semana (12 hasta el 08-11-2026, 24 desde el 09-11-2026), si cumple el protocolo completo (aforos + 1 válvula + 2 colas), qué le faltó y cómo se repartieron los aforos a lo largo de la hilera (inicio, mitad, cola) según su GPS.',
+  description: 'Cada bloque medido en cada semana (lunes a domingo) desde la primera semana completa del período evaluado (desde el 01-10-2026 hasta la última medición): aforos, presiones de válvula y de cola registradas, meta de aforos de esa semana (12 hasta el 08-11-2026, 24 desde el 09-11-2026), si cumple el protocolo completo (aforos + 1 válvula + 2 colas), qué le faltó y cómo se repartieron los aforos a lo largo de la hilera (inicio, mitad, cola) según su GPS.',
   fn: (lecturas, periodo) => {
     const corte = lecturas.map((r) => r.dia).sort().pop(), semAct = lunes(corte), ini = inicioSem(periodo);
     const L = lecturas.filter((r) => r.incluida && r.dia >= ini);
@@ -339,7 +339,7 @@ dash.calc('bloque_semana', {
 
 dash.calc('semanal', {
   inputs: ['bloque_semana', 'bloques', 'lecturas', 'periodo'], title: 'Meta semanal por campo',
-  description: 'Por campo y semana desde la primera semana completa del período evaluado (2 meses hasta la última medición): bloques con protocolo completo frente a la meta de 5, bloques medidos e incompletos, y estado (Cumplida 5 o más; Casi 3 a 4; Baja 1 a 2; Solo incompletos; Sin mediciones). La semana en curso se marca aparte.',
+  description: 'Por campo y semana desde la primera semana completa del período evaluado (desde el 01-10-2026 hasta la última medición): bloques con protocolo completo frente a la meta de 5, bloques medidos e incompletos, y estado (Cumplida 5 o más; Casi 3 a 4; Baja 1 a 2; Solo incompletos; Sin mediciones). La semana en curso se marca aparte.',
   fn: (bs, bloques, lecturas, periodo) => {
     const corte = lecturas.map((r) => r.dia).sort().pop(), semAct = lunes(corte), semanas = [];
     for (let s = inicioSem(periodo); s <= semAct; s = masDias(s, 7)) semanas.push(s);
