@@ -1,4 +1,6 @@
 // Cálculos sobre las lecturas de BLUM (Baumsystem) de los campos de Ag. Garcés, período evaluado (desde el 01-10-2026)
+const diasEntre = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+const VENTANA_VISITA = 7; // días: solo se combinan válvula, cola y aforo medidos con esta cercanía
 // Última visita: de cada bloque y tipo de medición se evalúa solo el último día medido, que es el que manda la pauta
 const ultimas = (lecturas) => {
   const rs = lecturas.filter((r) => r.incluida && r.estado !== 'Sin rango válido');
@@ -53,20 +55,21 @@ dash.calc('aforo_bloque', {
   fn: (lecturas) => {
     const rs = lecturas.filter((r) => r.incluida);
     const pres = d3.rollup(ultimas(lecturas).filter((r) => r.tipo !== 'Aforo'), (g) => { const s = [...g].sort((a, b) => (a.fecha < b.fecha ? -1 : 1)), l = s[s.length - 1];
-      return {prom: l.tipo === 'Válvula' ? l.valor : d3.mean(g, (r) => r.valor), op: l.optimo}; }, (r) => r.bloque_key, (r) => r.tipo);
+      return {prom: l.tipo === 'Válvula' ? l.valor : d3.mean(g, (r) => r.valor), op: l.optimo, dia: l.dia}; }, (r) => r.bloque_key, (r) => r.tipo);
     const out = [];
     for (const [id, gAll] of d3.group(rs.filter((r) => r.tipo === 'Aforo'), (r) => r.bloque_key)) {
       const ultDia = d3.max(gAll, (r) => r.dia), g = gAll.filter((r) => r.dia === ultDia);
       const f = g[0], v = g.map((r) => r.valor).sort((a, b) => a - b), n = v.length, media = d3.mean(v), prom = d3.median(v), nominal = d3.mean(g, (r) => r.optimo);
-      const atip = v.filter((x) => x > 0.2 && (x < 0.5 * prom || x > 1.5 * prom));
+      const atip = v.filter((x) => x > 0.2 && (x < 0.5 * prom || x > 1.5 * prom)), identicos = n >= 6 && v[0] === v[n - 1];
       const q = v.slice(0, Math.max(1, Math.floor(n / 4)));
-      const p = pres.get(f.bloque_key), va = p?.get('Válvula'), co = p?.get('Cola');
+      const p = pres.get(f.bloque_key), cerca = (x) => (x && diasEntre(x.dia, ultDia) <= VENTANA_VISITA ? x : null);
+      const va = cerca(p?.get('Válvula')), co = cerca(p?.get('Cola'));
       out.push({id, campo: f.campo, equipo: f.equipo, equipo_n: f.equipo_n, sector: f.sector, bloque: f.bloque, bloque_key: f.bloque_key,
         aforos: n, aforosTotal: gAll.length, dias: new Set(gAll.map((r) => r.dia)).size, ultFecha: ultDia, nulos: g.filter((r) => r.valor <= 0.2).length, prom: Math.round(prom * 100) / 100, nominal: Math.round(nominal * 100) / 100,
         min: Math.round(d3.mean(g, (r) => r.min) * 100) / 100, max: Math.round(d3.mean(g, (r) => r.max) * 100) / 100,
-        difPct: Math.round((prom / nominal - 1) * 100), du: n >= 4 ? Math.round(d3.mean(q) / media * 100) : null,
-        cu: n >= 4 ? Math.round((1 - d3.sum(v, (x) => Math.abs(x - media)) / (n * media)) * 100) : null, media: Math.round(media * 100) / 100,
-        atipicos: atip.length, atipicosTxt: atip.map((x) => String(Math.round(x * 100) / 100).replace('.', ',')).join(' · '), pocos: n < 4,
+        difPct: Math.round((prom / nominal - 1) * 100), du: n >= 4 && !identicos ? Math.round(d3.mean(q) / media * 100) : null, identicos,
+        cu: n >= 4 && !identicos ? Math.round((1 - d3.sum(v, (x) => Math.abs(x - media)) / (n * media)) * 100) : null, media: Math.round(media * 100) / 100,
+        atipicos: atip.length, nominalDudoso: n >= 6 && (prom / nominal < 0.7 || prom / nominal > 1.4) && (1 - d3.sum(v, (x) => Math.abs(x - media)) / (n * media)) >= 0.9, atipicosTxt: atip.map((x) => String(Math.round(x * 100) / 100).replace('.', ',')).join(' · '), pocos: n < 4,
         pctAlto: Math.round(g.filter((r) => r.estado === 'Alto').length * 100 / n), pctBajo: Math.round(g.filter((r) => r.estado === 'Bajo').length * 100 / n),
         valvProm: va ? Math.round(va.prom * 100) / 100 : null, valvPct: va ? Math.round(va.prom / va.op * 100) : null,
         colaProm: co ? Math.round(co.prom * 100) / 100 : null, aforoPct: Math.round(prom / nominal * 100),
@@ -186,8 +189,13 @@ dash.calc('semaforo', {
     const keys = [...new Set([...cond_bloque.map((r) => r.bloque_key), ...aforo_bloque.map((r) => r.bloque_key)])];
     return keys.map((bloque_key) => {
       const va = cb.get(`Válvula|${bloque_key}`), co = cb.get(`Cola|${bloque_key}`), af = ab.get(bloque_key), f = va || co || af;
+      const ref = [va?.ultFecha, co?.ultFecha, af?.ultFecha].filter(Boolean).sort().pop();
+      const vig = (x) => x && diasEntre(x.ultFecha, ref) <= VENTANA_VISITA;
+      const viejos = [['Válvula', va], ['Cola', co], ['Aforo', af]].filter(([, x]) => x && !vig(x)).map(([t, x]) => `${t} medida el ${+x.ultFecha.slice(8, 10)}-${x.ultFecha.slice(5, 7)}, más de ${VENTANA_VISITA} días antes que lo último: no se combina`);
       const valvulaNivel = nivel(va?.prom, va?.min, va?.max), colaNivel = nivel(co?.prom, co?.min, co?.max), aforoNivel = nivel(af?.prom, af?.min, af?.max);
+      const valvNula = vig(va) && va.prom <= 0.3;
       const m = [];
+      if (valvNula) m.push('Válvula casi sin presión (0,3 bar o menos)');
       if (valvulaNivel === 'Bajo') m.push('Válvula bajo su presión');
       if (valvulaNivel === 'Alto') m.push('Válvula sobre su presión');
       if (sobre.has(bloque_key)) m.push('Cola con más presión que la válvula');
@@ -197,13 +205,17 @@ dash.calc('semaforo', {
       if (aforoNivel === 'Alto') m.push('Caudal sobre el rango');
       if (nulos.has(bloque_key)) m.push('Goteros sin caudal');
       if (af?.atipicos) m.push(`${af.atipicos === 1 ? 'Un aforo' : af.atipicos + ' aforos'} muy distinto${af.atipicos === 1 ? '' : 's'} al resto (${af.atipicosTxt} l/h)`);
+      if (af?.identicos) m.push(`Los ${af.aforos} aforos tienen el mismo valor (${String(af.prom).replace('.', ',')} l/h): dato poco confiable`);
       if (af?.pocos) m.push(`Solo ${af.aforos} aforo${af.aforos === 1 ? '' : 's'} en la última visita`);
       if (af?.cu != null && af.cu < 90) m.push('Uniformidad (CU) bajo 90 %');
+      if (vig(af) && af.nominalDudoso) m.push('Caudal parejo pero lejos del nominal: revisar el nominal cargado');
+      m.push(...viejos);
       return {bloque_key, campo: f.campo, equipo: f.equipo, equipo_n: f.equipo_n, sector: f.sector, bloque: f.bloque,
         valvula: va ? va.prom : null, valvulaNivel, cola: co ? co.prom : null, colaNivel, aforo: af ? af.prom : null, aforoNivel,
-        cu: af ? af.cu : null, cuNivel: af?.cu == null ? '' : af.cu < 90 ? 'Bajo' : 'En rango',
+        cu: af ? af.cu : null, cuNivel: af?.cu == null ? '' : af.cu < 90 ? 'Bajo' : 'En rango', vigV: !!vig(va), vigC: !!vig(co), vigA: !!vig(af),
+        fechaV: va?.ultFecha || null, fechaC: co?.ultFecha || null, fechaA: af?.ultFecha || null,
         motivo: m.length ? m.join(' · ') : 'Sin observaciones', puntos: m.length, comentarios: com.get(bloque_key) || '',
-        colaSobre: sobre.has(bloque_key), nulos: nulos.has(bloque_key), atipicos: af?.atipicos || 0, atipicosTxt: af?.atipicosTxt || '', aforos: af?.aforos ?? null, pocos: !!af?.pocos, ultima: [va?.ultFecha, co?.ultFecha, af?.ultFecha].filter(Boolean).sort().pop() || null};
+        colaSobre: sobre.has(bloque_key) && vig(co) && vig(va), nulos: vig(af) && nulos.has(bloque_key), nNulos: af?.nulos || 0, valvNula, nominalDudoso: vig(af) && !!af?.nominalDudoso, identicos: vig(af) && !!af?.identicos, desfase: viejos.length > 0, atipicos: vig(af) ? af?.atipicos || 0 : 0, atipicosTxt: af?.atipicosTxt || '', aforos: af?.aforos ?? null, pocos: !!af?.pocos, ultima: [va?.ultFecha, co?.ultFecha, af?.ultFecha].filter(Boolean).sort().pop() || null};
     });
   }
 });
@@ -268,17 +280,22 @@ dash.calc('campos', {
 
 dash.calc('diagnostico', {
   inputs: ['semaforo'], title: 'Diagnóstico y acción por bloque',
-  description: 'Para cada bloque, combina el nivel de presión de válvula, presión de cola, caudal de goteros (frente al rango cargado en blum) y uniformidad en un diagnóstico, su causa probable, los pasos a seguir y una prioridad, según una tabla fija de reglas.',
+  description: 'Para cada bloque, combina el nivel de presión de válvula, presión de cola, caudal de goteros (frente al rango cargado en blum) y uniformidad en un diagnóstico, su causa probable, los pasos a seguir y una prioridad, según una tabla fija de reglas. Solo se combinan mediciones de la misma visita (hasta 7 días entre ellas); válvulas de 0,3 bar o menos, un solo gotero sin caudal y caudales parejos pero lejos del nominal tienen diagnóstico propio.',
   fn: (semaforo) => {
     const P = {Alta: 1, Media: 2, Baja: 3, '—': 4};
     return semaforo.map((r) => {
-      const V = r.valvulaNivel || 'Sin dato', C = r.colaNivel || 'Sin dato', Q = r.aforoNivel || 'Sin dato', duBajo = r.cuNivel === 'Bajo';
+      // Solo se combinan las mediciones de la última visita; las anteriores se avisan aparte
+      const V = (r.vigV && r.valvulaNivel) || 'Sin dato', C = (r.vigC && r.colaNivel) || 'Sin dato', Q = (r.vigA && r.aforoNivel) || 'Sin dato', duBajo = r.vigA && r.cuNivel === 'Bajo';
       const pres = V !== 'Sin dato' || C !== 'Sin dato';
       let d;
-      if (r.nulos) d = ['Goteros sin caudal', 'Goteros tapados, laterales cortados o línea sin riego al momento del aforo.', '1) Recorrer el bloque y revisar los goteros que no entregan agua. 2) Limpiar o reemplazar. 3) Volver a aforar.', 'Alta'];
+      if (r.valvNula) d = ['Válvula casi sin presión', 'La última presión de válvula es 0,3 bar o menos: el sector no estaba regando al medir, la válvula estaba cerrada o hubo un error al digitar.', '1) Confirmar con el operador si el sector regaba. 2) Volver a medir la válvula con el sector en riego. 3) Si se confirma, revisar la válvula y la presión de la caseta.', 'Media'];
+      else if (r.identicos) d = ['Aforos repetidos: medición poco confiable', `Los ${r.aforos} goteros aforados tienen exactamente el mismo caudal (${String(r.aforo).replace('.', ',')} l/h). En terreno eso no ocurre: lo más probable es que se haya copiado un valor o no se aforó gotero a gotero. Con este dato no se puede evaluar el caudal ni la uniformidad.`, '1) Repetir el aforo gotero a gotero según el protocolo. 2) Revisar con el operador cómo registra los aforos en blum.', 'Media'];
+      else if (r.nulos && r.nNulos >= 2) d = ['Goteros sin caudal', 'Varios goteros sin agua en el último aforo: goteros tapados, laterales cortados o línea sin riego al momento del aforo.', '1) Recorrer el bloque y revisar los goteros que no entregan agua. 2) Limpiar o reemplazar. 3) Volver a aforar.', 'Alta'];
+      else if (r.nulos) d = ['Un gotero sin caudal', 'Un gotero marcó 0,2 l/h o menos en el último aforo y el resto entrega agua: gotero tapado o lectura mal registrada.', '1) Revisar ese gotero y repetir el aforo. 2) Limpiar o reemplazar si se confirma.', 'Media'];
+      else if (r.nominalDudoso) d = ['Caudal nominal posiblemente mal cargado', 'Los goteros entregan un caudal parejo (CU 90 % o más), pero muy distinto del nominal cargado en blum: lo más probable es que el gotero cargado no sea el instalado.', '1) Confirmar modelo y caudal del gotero instalado. 2) Corregir el nominal en blum. 3) Recién entonces evaluar el caudal.', 'Media'];
       else if (V === 'Bajo' && Q === 'Alto') d = ['Presión baja con caudal alto', 'El bloque entrega más agua de la diseñada y eso hace caer la presión: fugas o roturas en laterales, goteros dañados o un gotero de mayor caudal que el cargado en blum. También puede ser un manómetro que marca bajo.', '1) Verificar el manómetro con uno de referencia. 2) Recorrer laterales buscando fugas, roturas o goteros saltados. 3) Confirmar modelo y caudal del gotero instalado y corregir el nominal en blum. 4) Recién entonces ajustar la válvula.', 'Alta'];
       else if (V === 'Bajo' && Q === 'Bajo') d = ['Falta presión en el bloque', 'No llega suficiente presión y el caudal ya bajó: filtros sucios, válvula reguladora mal ajustada, bomba o demasiados sectores regando a la vez.', '1) Revisar presión a la salida de la caseta y el estado de los filtros. 2) Subir la regulación de la válvula al óptimo. 3) Revisar los turnos de riego. 4) Volver a medir válvula, cola y aforo.', 'Alta'];
-      else if (r.colaSobre || (V === 'Bajo' && C === 'Alto')) d = ['Lecturas de presión inconsistentes', 'La cola marca más que la válvula, lo que no ocurre en terreno plano: manómetros distintos, presión de válvula tomada a la entrada o pendiente a favor.', '1) Medir válvula (a la salida) y cola con el mismo manómetro. 2) Confirmar el punto de medición con el equipo de terreno. 3) Volver a medir antes de ajustar.', 'Media'];
+      else if (r.colaSobre || (V === 'Bajo' && C === 'Alto')) d = ['Cola con más presión que la válvula', 'Normalmente la cola marca menos que la válvula. Si marca más: pendiente a favor del lateral, manómetros distintos o la válvula medida antes del regulador. Antes de ajustar hay que confirmar la medición.', '1) Medir válvula (a la salida) y cola con el mismo manómetro. 2) Confirmar el punto de medición con el equipo de terreno. 3) Volver a medir antes de ajustar.', 'Media'];
       else if (V === 'Bajo' && C === 'Bajo') d = ['Presión baja, caudal aún en rango', 'Válvula y cola bajo su rango. Los goteros todavía compensan, pero trabajan al límite: con un poco menos de presión el caudal empezará a caer.', '1) Revisar filtros y presión de caseta. 2) Subir la regulación de la válvula al óptimo. 3) Volver a medir en la próxima ronda.', 'Media'];
       else if (V === 'Bajo') d = ['Válvula bajo su presión', 'La válvula está bajo su óptimo; la cola y el caudal todavía responden.', '1) Revisar filtros. 2) Subir la regulación de la válvula al óptimo. 3) Volver a medir.', 'Media'];
       else if (C === 'Bajo' && Q === 'Bajo') d = ['Pérdida de presión en los laterales', 'La presión entra bien pero no llega al final y el caudal baja: laterales obstruidos o con fugas, o finales de línea abiertos.', '1) Lavar laterales abriendo finales de línea. 2) Revisar fugas y roturas. 3) Si persiste, limpieza química de goteros. 4) Volver a aforar.', 'Alta'];
@@ -294,6 +311,13 @@ dash.calc('diagnostico', {
       else if (!pres) d = ['Faltan presiones', 'Hay aforos en rango, pero no se midió presión de válvula ni de cola.', 'Medir presión de válvula y de cola en la misma visita del aforo.', 'Baja'];
       else if (C === 'Alto') d = ['Cola sobre su presión', 'La cola marca sobre el máximo con la válvula en rango.', '1) Confirmar la lectura de cola. 2) Revisar la regulación de la válvula.', 'Baja'];
       else d = ['Bloque en orden', 'Presiones, caudal y uniformidad dentro de rango.', 'Mantener la frecuencia de medición.', '—'];
+      if (r.desfase) {
+        const f = (x) => `${+x.slice(8, 10)}-${x.slice(5, 7)}`;
+        const ant = [[!r.vigV, 'la válvula', r.valvulaNivel, r.fechaV], [!r.vigC, 'la cola', r.colaNivel, r.fechaC], [!r.vigA, 'el aforo', r.aforoNivel, r.fechaA]].filter(([s, , , fe]) => s && fe);
+        const malas = ant.filter(([, , n]) => n === 'Bajo' || n === 'Alto');
+        const txt = ant.map(([, t, n, fe]) => `${t} es del ${f(fe)}${n === 'Bajo' ? ' y estaba bajo su rango' : n === 'Alto' ? ' y estaba sobre su rango' : ''}`).join('; ');
+        d = [d[0] === 'Bloque en orden' && malas.length ? 'En orden en la última visita, con una medición anterior fuera de rango' : d[0], d[1] + ` No se combinó con mediciones de otra fecha: ${txt}.`, d[2] + ' Medir válvula, cola y aforo en la misma visita.', malas.length && (d[3] === '—' || d[3] === 'Baja') ? 'Media' : d[3]];
+      }
       if (r.pocos) d = [d[0], d[1] + ` Ojo: la última visita tiene solo ${r.aforos} aforo${r.aforos === 1 ? '' : 's'}, poco para concluir.`, d[2] + ' Completar el aforo del bloque según el protocolo (24 goteros) antes de intervenir.', d[3] === 'Alta' ? 'Media' : d[3]];
       if (d[3] !== 'Alta' && duBajo && d[0] !== 'Riego disparejo') d = [d[0], d[1] + ' Además, la uniformidad (CU) está bajo 90 %.', d[2] + ' Revisar goteros tapados en las hileras más bajas.', d[3] === '—' || d[3] === 'Baja' ? 'Media' : d[3]];
       return {bloque_key: r.bloque_key, campo: r.campo, equipo: r.equipo, sector: r.sector, bloque: r.bloque,

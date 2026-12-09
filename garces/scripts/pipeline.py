@@ -124,7 +124,7 @@ for cid, g in M.loc[af_idx].groupby('campoId'):
 ops = {u: f'Usuario {u[:4]}' for u in M.usr.unique()}
 M['fecha'] = pd.to_datetime(M.date_raw)
 tipo = M.tipo.map({'PRESION VALVULA': 'Válvula', 'PRESIÓN COLA': 'Cola', 'AFORO EMISOR': 'Aforo'})
-out = pd.DataFrame(dict(id=M.id, campo=M.campo_l, campo_n=M.campo_n, fecha=M.fecha.dt.strftime('%Y-%m-%d %H:%M'), dia=M.fecha.dt.strftime('%Y-%m-%d'),
+out = pd.DataFrame(dict(id=M.id, campo=M.campo_l, campo_n=M.campo_n, fecha=M.fecha.dt.strftime('%Y-%m-%d %H:%M:%S'), dia=M.fecha.dt.strftime('%Y-%m-%d'),
     tipo=tipo, equipo=M.equipo_l, equipo_n=M.equipo_n, sector=M.sector_l, bloque=M.bloque_l, bloque_key=M.bloque_key, activo=M.activo.str.title(),
     valor=M.value.round(2), valor_original=M.valor_orig, unidad=np.where(tipo == 'Aforo', 'l/h', 'bar'), min=M.mn, optimo=M.op, max=M.mx,
     estado=M.estado, incluida=M.incluida, nota=M.nota, comentario=M.comment.str.strip(), ubicacion=M.ubicacion, bloque_gps=M.bloque_gps, tramo=M.tramo,
