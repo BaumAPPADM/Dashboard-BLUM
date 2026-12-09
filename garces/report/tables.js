@@ -33,7 +33,7 @@ dash.draw('aforoTabla', (tb) => {
   const {byEq} = window.GX;
   fillRows(tb, 'aforo_bloque', byEq, bySite, (tr, r) => {
     cell(tr, r.equipo); cell(tr, r.sector); cell(tr, r.bloque); cell(tr, window.GX.fdate(r.ultFecha)); cell(tr, nv(r.aforos), 'num'); cell(tr, nv(r.dias), 'num');
-    cell(tr, nv(r.prom), 'num strong'); cell(tr, nv(r.nominal), 'num'); cell(tr, (r.difPct > 0 ? '+' : '') + nv(r.difPct), 'num');
+    cell(tr, nv(r.prom), 'num strong'); cell(tr, nv(r.media), 'num gx-muted'); cell(tr, r.atipicosTxt || '—', r.atipicos ? 'num gx-vencido' : 'num gx-muted'); cell(tr, nv(r.nominal), 'num'); cell(tr, (r.difPct > 0 ? '+' : '') + nv(r.difPct), 'num');
     cell(tr, nv(r.cu), 'num strong'); cell(tr, nv(r.du), 'num'); cell(tr, nv(r.pctAlto), 'num'); cell(tr, nv(r.pctBajo), 'num'); cell(tr, nv(r.valvProm), 'num'); cell(tr, nv(r.colaProm), 'num');
     cell(tr, r.comentarios, 'gx-wrap');
   });
@@ -139,7 +139,7 @@ dash.draw('planBloques', (tb) => {
   const val = (tr, v, n) => { const td = document.createElement('td'); td.className = 'num'; if (v == null) td.textContent = '—'; else td.appendChild(chipEl(fnum(v), tone(n))); tr.appendChild(td); };
   fillRows(tb, 'diagnostico', (r) => enAlcance(r) && enPrio(r), (a, b) => a.orden - b.orden || a.campo.localeCompare(b.campo, 'es', {numeric: true}) || bySite(a, b), (tr, r) => {
     chip(tr, r.prioridad === '—' ? 'Sin acción' : r.prioridad, prioKind(r.prioridad)); cell(tr, r.campo); cell(tr, `${r.equipo} · ${r.sector} · ${r.bloque}`); cell(tr, window.GX.fdate(r.ultima));
-    val(tr, r.valvula, r.valvulaNivel); val(tr, r.cola, r.colaNivel); val(tr, r.aforo, r.aforoNivel); val(tr, r.cu, r.cuNivel);
+    val(tr, r.valvula, r.valvulaNivel); val(tr, r.cola, r.colaNivel); val(tr, r.aforo, r.aforoNivel); cell(tr, r.aforos == null ? '—' : nv(r.aforos), 'num' + (r.aforos != null && r.aforos < 4 ? ' gx-vencido' : ' gx-muted')); val(tr, r.cu, r.cuNivel);
     const td = cell(tr, '', 'gx-wrap'); const b = document.createElement('b'); b.textContent = r.diagnostico; td.append(b, document.createElement('br'), r.causa);
     cell(tr, r.accion, 'gx-wrap'); cell(tr, r.comentarios, 'gx-wrap gx-muted');
   }, 'bloque_key');

@@ -49,7 +49,7 @@ dash.calc('cond_bloque', {
 
 dash.calc('aforo_bloque', {
   inputs: ['lecturas'], title: 'Aforos por bloque',
-  description: 'Por bloque, con los aforos de la última visita (último día con aforos): cantidad, caudal medio de esa visita, nominal y rango del gotero, diferencia %, DU (cuarto más bajo / media), CU de Christiansen, % fuera de rango, goteros sin caudal, última presión de válvula y presión de cola de la última visita, visitas en el período y comentarios.',
+  description: 'Por bloque, con los aforos de la última visita (último día con aforos): cantidad, caudal típico (mediana de esa visita, para que un aforo mal digitado no arrastre al bloque), media, aforos atípicos (bajo la mitad o sobre 1,5 veces la mediana), nominal y rango del gotero, diferencia %, DU (cuarto más bajo / media), CU de Christiansen, % fuera de rango, goteros sin caudal, última presión de válvula y presión de cola de la última visita, visitas en el período y comentarios.',
   fn: (lecturas) => {
     const rs = lecturas.filter((r) => r.incluida);
     const pres = d3.rollup(ultimas(lecturas).filter((r) => r.tipo !== 'Aforo'), (g) => { const s = [...g].sort((a, b) => (a.fecha < b.fecha ? -1 : 1)), l = s[s.length - 1];
@@ -57,14 +57,16 @@ dash.calc('aforo_bloque', {
     const out = [];
     for (const [id, gAll] of d3.group(rs.filter((r) => r.tipo === 'Aforo'), (r) => r.bloque_key)) {
       const ultDia = d3.max(gAll, (r) => r.dia), g = gAll.filter((r) => r.dia === ultDia);
-      const f = g[0], v = g.map((r) => r.valor).sort((a, b) => a - b), n = v.length, prom = d3.mean(v), nominal = d3.mean(g, (r) => r.optimo);
+      const f = g[0], v = g.map((r) => r.valor).sort((a, b) => a - b), n = v.length, media = d3.mean(v), prom = d3.median(v), nominal = d3.mean(g, (r) => r.optimo);
+      const atip = v.filter((x) => x > 0.2 && (x < 0.5 * prom || x > 1.5 * prom));
       const q = v.slice(0, Math.max(1, Math.floor(n / 4)));
       const p = pres.get(f.bloque_key), va = p?.get('Válvula'), co = p?.get('Cola');
       out.push({id, campo: f.campo, equipo: f.equipo, equipo_n: f.equipo_n, sector: f.sector, bloque: f.bloque, bloque_key: f.bloque_key,
         aforos: n, aforosTotal: gAll.length, dias: new Set(gAll.map((r) => r.dia)).size, ultFecha: ultDia, nulos: g.filter((r) => r.valor <= 0.2).length, prom: Math.round(prom * 100) / 100, nominal: Math.round(nominal * 100) / 100,
         min: Math.round(d3.mean(g, (r) => r.min) * 100) / 100, max: Math.round(d3.mean(g, (r) => r.max) * 100) / 100,
-        difPct: Math.round((prom / nominal - 1) * 100), du: n >= 4 ? Math.round(d3.mean(q) / prom * 100) : null,
-        cu: n >= 4 ? Math.round((1 - d3.sum(v, (x) => Math.abs(x - prom)) / (n * prom)) * 100) : null,
+        difPct: Math.round((prom / nominal - 1) * 100), du: n >= 4 ? Math.round(d3.mean(q) / media * 100) : null,
+        cu: n >= 4 ? Math.round((1 - d3.sum(v, (x) => Math.abs(x - media)) / (n * media)) * 100) : null, media: Math.round(media * 100) / 100,
+        atipicos: atip.length, atipicosTxt: atip.map((x) => String(Math.round(x * 100) / 100).replace('.', ',')).join(' · '), pocos: n < 4,
         pctAlto: Math.round(g.filter((r) => r.estado === 'Alto').length * 100 / n), pctBajo: Math.round(g.filter((r) => r.estado === 'Bajo').length * 100 / n),
         valvProm: va ? Math.round(va.prom * 100) / 100 : null, valvPct: va ? Math.round(va.prom / va.op * 100) : null,
         colaProm: co ? Math.round(co.prom * 100) / 100 : null, aforoPct: Math.round(prom / nominal * 100),
@@ -194,12 +196,14 @@ dash.calc('semaforo', {
       if (aforoNivel === 'Bajo') m.push('Caudal bajo el rango');
       if (aforoNivel === 'Alto') m.push('Caudal sobre el rango');
       if (nulos.has(bloque_key)) m.push('Goteros sin caudal');
+      if (af?.atipicos) m.push(`${af.atipicos === 1 ? 'Un aforo' : af.atipicos + ' aforos'} muy distinto${af.atipicos === 1 ? '' : 's'} al resto (${af.atipicosTxt} l/h)`);
+      if (af?.pocos) m.push(`Solo ${af.aforos} aforo${af.aforos === 1 ? '' : 's'} en la última visita`);
       if (af?.cu != null && af.cu < 90) m.push('Uniformidad (CU) bajo 90 %');
       return {bloque_key, campo: f.campo, equipo: f.equipo, equipo_n: f.equipo_n, sector: f.sector, bloque: f.bloque,
         valvula: va ? va.prom : null, valvulaNivel, cola: co ? co.prom : null, colaNivel, aforo: af ? af.prom : null, aforoNivel,
         cu: af ? af.cu : null, cuNivel: af?.cu == null ? '' : af.cu < 90 ? 'Bajo' : 'En rango',
         motivo: m.length ? m.join(' · ') : 'Sin observaciones', puntos: m.length, comentarios: com.get(bloque_key) || '',
-        colaSobre: sobre.has(bloque_key), nulos: nulos.has(bloque_key), ultima: [va?.ultFecha, co?.ultFecha, af?.ultFecha].filter(Boolean).sort().pop() || null};
+        colaSobre: sobre.has(bloque_key), nulos: nulos.has(bloque_key), atipicos: af?.atipicos || 0, atipicosTxt: af?.atipicosTxt || '', aforos: af?.aforos ?? null, pocos: !!af?.pocos, ultima: [va?.ultFecha, co?.ultFecha, af?.ultFecha].filter(Boolean).sort().pop() || null};
     });
   }
 });
@@ -285,14 +289,16 @@ dash.calc('diagnostico', {
       else if (Q === 'Bajo' && pres) d = ['Caudal bajo con presión correcta', 'La presión está bien y el caudal baja: lo más probable es obstrucción de goteros (sarro, algas o sedimento).', '1) Revisar goteros y filtros. 2) Limpieza química (ácido o cloro) según el tipo de obstrucción. 3) Volver a aforar.', 'Alta'];
       else if (Q === 'Bajo') d = ['Caudal bajo, sin presiones medidas', 'El caudal está bajo el rango y no hay presión de válvula ni de cola para saber si es falta de presión u obstrucción.', '1) Medir presión de válvula y cola. 2) Revisar goteros y filtros. 3) Volver a aforar.', 'Alta'];
       else if (Q === 'Alto') d = ['Caudal sobre el nominal', 'Goteros de mayor caudal que el cargado en blum, o goteros gastados que ya no regulan.', '1) Confirmar modelo y caudal del gotero instalado. 2) Corregir el nominal en blum si corresponde. 3) Si son goteros gastados, evaluar reemplazo.', 'Media'];
+      else if (r.atipicos) d = ['Gotero con caudal muy distinto al resto', `El bloque está en rango, pero ${r.atipicos === 1 ? 'un aforo' : r.atipicos + ' aforos'} (${r.atipicosTxt} l/h) se aleja mucho de los demás: gotero tapado o roto, o un error al digitar el aforo.`, '1) Volver al gotero y repetir el aforo. 2) Si se confirma, limpiar o reemplazar el gotero. 3) Si fue error de digitación, corregir la medición en blum.', 'Media'];
       else if (duBajo) d = ['Riego disparejo', 'La uniformidad (CU) está bajo 90 %: algunos goteros entregan bastante más o menos que el resto, por obstrucción puntual.', '1) Identificar las hileras con goteros bajos. 2) Limpiar o reemplazar goteros. 3) Volver a aforar.', 'Media'];
       else if (!pres) d = ['Faltan presiones', 'Hay aforos en rango, pero no se midió presión de válvula ni de cola.', 'Medir presión de válvula y de cola en la misma visita del aforo.', 'Baja'];
       else if (C === 'Alto') d = ['Cola sobre su presión', 'La cola marca sobre el máximo con la válvula en rango.', '1) Confirmar la lectura de cola. 2) Revisar la regulación de la válvula.', 'Baja'];
       else d = ['Bloque en orden', 'Presiones, caudal y uniformidad dentro de rango.', 'Mantener la frecuencia de medición.', '—'];
+      if (r.pocos) d = [d[0], d[1] + ` Ojo: la última visita tiene solo ${r.aforos} aforo${r.aforos === 1 ? '' : 's'}, poco para concluir.`, d[2] + ' Completar el aforo del bloque según el protocolo (24 goteros) antes de intervenir.', d[3] === 'Alta' ? 'Media' : d[3]];
       if (d[3] !== 'Alta' && duBajo && d[0] !== 'Riego disparejo') d = [d[0], d[1] + ' Además, la uniformidad (CU) está bajo 90 %.', d[2] + ' Revisar goteros tapados en las hileras más bajas.', d[3] === '—' || d[3] === 'Baja' ? 'Media' : d[3]];
       return {bloque_key: r.bloque_key, campo: r.campo, equipo: r.equipo, sector: r.sector, bloque: r.bloque,
         valvula: r.valvula, valvulaNivel: r.valvulaNivel, cola: r.cola, colaNivel: r.colaNivel, aforo: r.aforo, aforoNivel: r.aforoNivel, cu: r.cu, cuNivel: r.cuNivel,
-        diagnostico: d[0], causa: d[1], accion: d[2], prioridad: d[3], orden: P[d[3]], comentarios: r.comentarios, ultima: r.ultima};
+        diagnostico: d[0], causa: d[1], accion: d[2], prioridad: d[3], orden: P[d[3]], aforos: r.aforos, comentarios: r.comentarios, ultima: r.ultima};
     });
   }
 });

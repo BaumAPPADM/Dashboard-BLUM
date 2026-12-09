@@ -344,7 +344,7 @@
       <div class="yb-sechead">
         <div class="row"><p class="yb-eyebrow">blum · Riego</p><p class="yb-eyebrow data">/ 03</p></div>
         <h2>Aforos de goteros</h2>
-        <p>Caudal medido frente al caudal nominal cargado para el gotero de cada bloque. Se evalúan los aforos de la última visita de cada bloque. Uniformidad CU (Christiansen): 1 menos la desviación media de los aforos dividida por su media. También se muestra el DU (cuarto más bajo / media).</p>
+        <p>Caudal medido frente al caudal nominal cargado para el gotero de cada bloque. Se evalúan los aforos de la última visita de cada bloque. El caudal del bloque es la mediana de esa visita, para que un aforo mal digitado o un gotero aislado no cambie el diagnóstico de todo el bloque; esos aforos atípicos (bajo la mitad o sobre 1,5 veces la mediana) se muestran aparte. Uniformidad CU (Christiansen): 1 menos la desviación media de los aforos dividida por su media. También se muestra el DU (cuarto más bajo / media).</p>
       </div>
       <div class="yb-tiles">
         <div class="yb-tile"><span class="lbl">Caudal del último aforo</span><span class="big"><span data-draw="v" data-source="resumen" data-field="prom" data-where-t="k={campo}%7CAforo">—</span><small> l/h</small></span><span class="foot">nominal <span data-draw="v" data-source="resumen" data-field="nominal" data-where-t="k={campo}%7CAforo">—</span> l/h</span></div>
@@ -356,7 +356,7 @@
         <h2>Aforos por bloque</h2>
         <div class="yb-tablewrap">
           <table class="yb-table" data-source="aforo_bloque" data-row-key="id">
-            <thead><tr><th data-field="equipo">Equipo</th><th data-field="sector">Sector</th><th data-field="bloque">Bloque</th><th data-field="ultFecha">Último aforo</th><th class="num" data-field="aforos">Aforos</th><th class="num" data-field="dias">Visitas</th><th class="num" data-field="prom">Caudal (l/h)</th><th class="num" data-field="nominal">Nominal</th><th class="num" data-field="difPct">Diferencia %</th><th class="num" data-field="cu">CU %</th><th class="num" data-field="du">DU %</th><th class="num" data-field="pctAlto">% sobre máx.</th><th class="num" data-field="pctBajo">% bajo mín.</th><th class="num" data-field="valvProm">Válvula (bar)</th><th class="num" data-field="colaProm">Cola (bar)</th><th data-field="comentarios">Comentarios</th></tr></thead>
+            <thead><tr><th data-field="equipo">Equipo</th><th data-field="sector">Sector</th><th data-field="bloque">Bloque</th><th data-field="ultFecha">Último aforo</th><th class="num" data-field="aforos">Aforos</th><th class="num" data-field="dias">Visitas</th><th class="num" data-field="prom">Caudal típico (l/h)</th><th class="num" data-field="media">Media (l/h)</th><th data-field="atipicosTxt">Aforos atípicos</th><th class="num" data-field="nominal">Nominal</th><th class="num" data-field="difPct">Diferencia %</th><th class="num" data-field="cu">CU %</th><th class="num" data-field="du">DU %</th><th class="num" data-field="pctAlto">% sobre máx.</th><th class="num" data-field="pctBajo">% bajo mín.</th><th class="num" data-field="valvProm">Válvula (bar)</th><th class="num" data-field="colaProm">Cola (bar)</th><th data-field="comentarios">Comentarios</th></tr></thead>
             <tbody data-draw="aforoTabla"></tbody>
           </table>
         </div>
@@ -526,7 +526,7 @@
       <div class="yb-block">
         <div class="yb-tablewrap gx-tall">
           <table class="yb-table gx-obs" data-source="diagnostico" data-row-key="bloque_key">
-            <thead><tr><th data-field="prioridad">Prioridad</th><th data-field="campo">Campo</th><th data-field="bloque">Equipo · sector · bloque</th><th data-field="ultima">Última medición</th><th class="num" data-field="valvula">Válvula (bar)</th><th class="num" data-field="cola">Cola (bar)</th><th class="num" data-field="aforo">Caudal (l/h)</th><th class="num" data-field="cu">CU %</th><th data-field="diagnostico">Diagnóstico</th><th data-field="accion">Qué hacer</th><th data-field="comentarios">Comentarios de terreno</th></tr></thead>
+            <thead><tr><th data-field="prioridad">Prioridad</th><th data-field="campo">Campo</th><th data-field="bloque">Equipo · sector · bloque</th><th data-field="ultima">Última medición</th><th class="num" data-field="valvula">Válvula (bar)</th><th class="num" data-field="cola">Cola (bar)</th><th class="num" data-field="aforo">Caudal (l/h)</th><th class="num" data-field="aforos">Aforos</th><th class="num" data-field="cu">CU %</th><th data-field="diagnostico">Diagnóstico</th><th data-field="accion">Qué hacer</th><th data-field="comentarios">Comentarios de terreno</th></tr></thead>
             <tbody data-draw="planBloques"></tbody>
           </table>
         </div>
