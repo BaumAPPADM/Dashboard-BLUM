@@ -66,8 +66,8 @@ dash.calc('aforo_bloque', {
 
 dash.calc('relacion', {
   inputs: ['aforo_bloque'], title: 'Presión de válvula vs. aforo',
-  description: 'Por campo, correlación de Pearson entre la presión de válvula (% de su óptimo) y el aforo (% del nominal) de los bloques con ambas mediciones; sin valor con menos de 5 bloques.',
-  fn: (aforo_bloque) => [...d3.group(aforo_bloque.filter((r) => r.valvPct != null), (r) => r.campo)].map(([campo, rs]) => {
+  description: 'Por campo y en total (fila Total), correlación de Pearson entre la presión de válvula (% de su óptimo) y el aforo (% del nominal) de los bloques con ambas mediciones; sin valor con menos de 5 bloques.',
+  fn: (aforo_bloque) => [...d3.group(aforo_bloque.filter((r) => r.valvPct != null), (r) => r.campo), ['Total', aforo_bloque.filter((r) => r.valvPct != null)]].map(([campo, rs]) => {
     const mx = d3.mean(rs, (r) => r.valvPct), my = d3.mean(rs, (r) => r.aforoPct);
     const sxy = d3.sum(rs, (r) => (r.valvPct - mx) * (r.aforoPct - my)), sx = d3.sum(rs, (r) => (r.valvPct - mx) ** 2), sy = d3.sum(rs, (r) => (r.aforoPct - my) ** 2);
     return {campo, bloques: rs.length, r: rs.length >= 5 && sx > 0 && sy > 0 ? Math.round(sxy / Math.sqrt(sx * sy) * 100) / 100 : null};

@@ -291,3 +291,43 @@ dash.draw('mapaEquipo', (el) => {
     .on('mousemove', (ev) => { const [px, py] = d3.pointer(ev, el); const i = dl.find(px, py); const it = items[i]; if (it && Math.hypot(it.px - px, it.py - py) < 18) t.show(it.lines.filter(Boolean), px, py); else t.hide(); })
     .on('mouseleave', () => t.hide());
 });
+
+// Presión de válvula vs aforo de todos los bloques de todos los campos (primer acercamiento)
+dash.draw('relCampoSel', (sel) => {
+  const d = dash.data('aforo_bloque');
+  const cs = d.status === 'ok' ? [...new Set(d.data.filter((r) => r.valvPct != null).map((r) => r.campo))].sort((a, b) => a.localeCompare(b, 'es', {numeric: true})) : [];
+  sel.replaceChildren(new Option('Todos', ''), ...cs.map((c) => new Option(c, c)));
+  sel.value = dash.params().relCampo || '';
+  sel.onchange = () => dash.setParams({relCampo: sel.value || null});
+});
+dash.draw('relScatterCampos', (el) => {
+  const {BL, fail, empty, tip, fnum, fint} = window.GX;
+  const d = dash.data('aforo_bloque');
+  if (d.status !== 'ok') { fail(el, d.status); return; }
+  const rs = d.data.filter((r) => r.valvPct != null && r.aforoPct != null);
+  if (rs.length < 2) { empty(el, 'Aún no hay bloques con presión de válvula y aforo medidos a la vez.'); return; }
+  el.replaceChildren();
+  const campo = dash.params().relCampo || '';
+  const q = (a, p) => d3.quantile([...a].sort(d3.ascending), p);
+  const xs = rs.map((r) => r.valvPct), ys = rs.map((r) => r.aforoPct);
+  const xd = [Math.min(95, q(xs, 0.02)) - 5, Math.max(105, q(xs, 0.98)) + 5], yd = [Math.min(95, q(ys, 0.02)) - 5, Math.max(105, q(ys, 0.98)) + 5];
+  const W = el.clientWidth, H = 380, m = {l: 44, r: 16, t: 12, b: 40};
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+  const x = d3.scaleLinear(xd, [m.l, W - m.r]).nice().clamp(true), y = d3.scaleLinear(yd, [H - m.b, m.t]).nice().clamp(true);
+  const gx = svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(W / 80))).tickFormat((v) => fint(v) + '%'));
+  const gy = svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickFormat((v) => fint(v) + '%'));
+  [gx, gy].forEach((g) => { g.attr('font-size', null).attr('font-family', null); g.selectAll('line,path').style('stroke', 'var(--cds-chart-axis)'); });
+  svg.append('line').attr('x1', x(100)).attr('x2', x(100)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(100)).attr('y2', y(100)).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+  svg.append('text').attr('x', W - m.r).attr('y', H - 6).attr('text-anchor', 'end').text('Presión de válvula, % de su óptimo');
+  svg.append('text').attr('x', m.l + 4).attr('y', m.t + 10).text('Aforo, % del nominal');
+  const fuera = (r) => r.valvPct < x.domain()[0] || r.valvPct > x.domain()[1] || r.aforoPct < y.domain()[0] || r.aforoPct > y.domain()[1];
+  const orden = [...rs].sort((a, b) => (a.campo === campo) - (b.campo === campo));
+  const t = tip(el);
+  svg.append('g').selectAll('circle').data(orden).join('circle').attr('cx', (r) => x(r.valvPct)).attr('cy', (r) => y(r.aforoPct))
+    .attr('r', (r) => (campo && r.campo !== campo ? 3.5 : 5))
+    .style('fill', (r) => (campo && r.campo !== campo ? BL.bosque25 : BL.turquesa)).style('fill-opacity', (r) => (campo && r.campo !== campo ? 0.5 : 0.85))
+    .style('stroke', (r) => (campo && r.campo !== campo ? 'none' : BL.bosque)).attr('stroke-width', 1.2)
+    .on('mousemove', (ev, r) => { const [px, py] = d3.pointer(ev, el); t.show([r.campo, r.bloque_key.split(' · ').slice(2).join(' · '), `Válvula ${fnum(r.valvProm)} bar (${fint(r.valvPct)}% del óptimo)`, `Aforo ${fnum(r.prom)} l/h (${fint(r.aforoPct)}% del nominal)`, fuera(r) ? 'Fuera de la escala: se dibuja en el borde' : ''].filter(Boolean), px, py); })
+    .on('mouseleave', () => t.hide());
+});

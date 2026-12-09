@@ -35,9 +35,22 @@
       </div>
     </header>
 
+    <section class="yb-sec" id="campos-relacion">
+      <div class="yb-sechead">
+        <div class="row"><p class="yb-eyebrow">blum · Primer acercamiento</p><p class="yb-eyebrow data">/ 01</p></div>
+        <h2>¿La presión de la válvula explica el caudal del bloque?</h2>
+        <p>Cada punto es un bloque con presión de válvula y aforo medidos en el período, de todos los campos. Hacia la derecha, la válvula trabaja sobre su presión óptima; hacia arriba, los goteros entregan más que su caudal nominal. Si la presión mandara el caudal, los puntos formarían una diagonal que sube hacia la derecha. Elija un campo para destacarlo.</p>
+      </div>
+      <div class="yb-block" id="campos-graf-relacion">
+        <div class="gx-row"><label class="gx-field"><span>Destacar campo</span><select data-draw="relCampoSel" data-source="aforo_bloque" aria-label="Campo a destacar"></select></label></div>
+        <div class="yb-chart" data-draw="relScatterCampos" data-source="aforo_bloque" style="min-height: 380px"></div>
+        <p class="yb-note">Correlación de todos los campos <span class="data" data-draw="v" data-source="relacion" data-field="r" data-where="campo=Total">—</span> en <span data-draw="v" data-source="relacion" data-field="bloques" data-where="campo=Total">—</span> bloques: cerca de 0 significa sin relación, cerca de 1 que el caudal sube con la presión. Los bloques muy alejados se dibujan en el borde del gráfico; al pasar el cursor se ve su valor real.</p>
+      </div>
+    </section>
+
     <section class="yb-sec" id="campos-tabla">
       <div class="yb-sechead">
-        <div class="row"><p class="yb-eyebrow">blum · Campos</p><p class="yb-eyebrow data">/ 01</p></div>
+        <div class="row"><p class="yb-eyebrow">blum · Campos</p><p class="yb-eyebrow data">/ 02</p></div>
         <h2>Estado de cada campo</h2>
         <p>Haga clic en un campo para ver su resumen. Válvulas y colas: bajo su presión de las medidas. Aforo: promedio frente al nominal. Los colores marcan si el porcentaje es bueno, intermedio o bajo.</p>
       </div>
@@ -53,7 +66,7 @@
 
     <section class="yb-sec" id="campos-plan">
       <div class="yb-sechead">
-        <div class="row"><p class="yb-eyebrow">blum · Plan de acción</p><p class="yb-eyebrow data">/ 02</p></div>
+        <div class="row"><p class="yb-eyebrow">blum · Plan de acción</p><p class="yb-eyebrow data">/ 03</p></div>
         <h2>Acciones de prioridad alta en todos los campos</h2>
         <p>Observaciones que requieren acción pronto. El detalle y las demás observaciones de cada campo están en su resumen.</p>
       </div>

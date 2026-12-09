@@ -26,7 +26,7 @@ def build(work, out_dir, user, password, actualizado):
         'shim': rd('shim.js'),
         'scripts': [rd('draws.js'), rd('calcs.js'), rd('charts.js'), rd('tables.js')],
         'data': datos,
-        'params': {'vista': 'campos', 'campo': '01 · Almahue', 'equipo': None, 'tipo': None, 'estado': None, 'alcance': None, 'prio': None, 'semCampo': None, 'semSemana': None, 'semEstado': None, 'mapaEq': None},
+        'params': {'vista': 'campos', 'campo': '01 · Almahue', 'equipo': None, 'tipo': None, 'estado': None, 'alcance': None, 'prio': None, 'semCampo': None, 'semSemana': None, 'semEstado': None, 'mapaEq': None, 'relCampo': None},
     }
     raw = gzip.compress(json.dumps(payload, ensure_ascii=False).encode('utf-8'), 9)
     enc = encrypt(raw, user, password); enc['actualizado'] = actualizado; enc['periodo'] = texto
