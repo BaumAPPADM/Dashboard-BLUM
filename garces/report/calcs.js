@@ -1,4 +1,10 @@
 // Cálculos sobre las lecturas de BLUM (Baumsystem) de los campos de Ag. Garcés, período evaluado (desde el 01-10-2026)
+// Última visita: de cada bloque y tipo de medición se evalúa solo el último día medido, que es el que manda la pauta
+const ultimas = (lecturas) => {
+  const rs = lecturas.filter((r) => r.incluida && r.estado !== 'Sin rango válido');
+  const ult = d3.rollup(rs, (g) => d3.max(g, (r) => r.dia), (r) => `${r.tipo}|${r.bloque_key}`);
+  return rs.filter((r) => r.dia === ult.get(`${r.tipo}|${r.bloque_key}`));
+};
 dash.calc('general', {
   inputs: ['lecturas', 'bloques'], title: 'Resumen por campo',
   description: 'Por campo con mediciones: lecturas usadas, bloques medidos de los bloques del campo, período, lecturas excluidas y corregidas; la fila Total suma todos los campos.',
@@ -20,18 +26,20 @@ dash.calc('general', {
 
 dash.calc('cond_bloque', {
   inputs: ['lecturas'], title: 'Condición de cada válvula y cola',
-  description: 'Cada válvula o cola con su promedio, última lectura, % de lecturas bajo el mínimo o sobre el máximo y comentarios de terreno; presión baja o alta según su promedio frente al rango, inestable cuando el promedio está en rango pero la mitad o más de las lecturas no.',
+  description: 'Cada válvula o cola evaluada con su última medición registrada (válvula: última lectura; cola: lecturas de la última visita), frente al rango cargado en blum: presión baja o alta, inestable si en la última visita la mitad o más de las colas quedó fuera de rango. También el promedio y el % fuera de rango del período, solo como referencia.',
   fn: (lecturas) => {
     const rs = lecturas.filter((r) => r.incluida && (r.tipo === 'Válvula' || r.tipo === 'Cola') && r.estado !== 'Sin rango válido');
     const out = [];
     for (const [id, g] of d3.group(rs, (r) => `${r.tipo}|${r.bloque_key}`)) {
       const s = [...g].sort((a, b) => (a.fecha < b.fecha ? -1 : 1)), n = s.length, last = s[n - 1];
       const bajo = s.filter((r) => r.estado === 'Bajo').length, alto = s.filter((r) => r.estado === 'Alto').length;
-      const prom = d3.mean(s, (r) => r.valor);
-      const condicion = prom < last.min ? 'Presión baja' : prom > last.max ? 'Presión alta' : (bajo + alto) / n >= 0.5 ? 'Inestable' : 'En rango';
+      const u = s.filter((r) => r.dia === last.dia), uFuera = u.filter((r) => r.estado === 'Bajo' || r.estado === 'Alto').length;
+      const prom = last.tipo === 'Válvula' ? last.valor : d3.mean(u, (r) => r.valor);
+      const condicion = prom < last.min ? 'Presión baja' : prom > last.max ? 'Presión alta' : u.length > 1 && uFuera / u.length >= 0.5 ? 'Inestable' : 'En rango';
       const f = (x) => String(x).replace('.', ',');
       out.push({id, tipo: last.tipo, campo: last.campo, equipo: last.equipo, equipo_n: last.equipo_n, sector: last.sector, bloque: last.bloque, bloque_key: last.bloque_key,
-        lecturas: n, prom: Math.round(prom * 100) / 100, min: last.min, max: last.max, rango: `${f(last.min)}–${f(last.max)}`, ult: last.valor, ultFecha: last.dia,
+        lecturas: n, lecturasUlt: u.length, prom: Math.round(prom * 100) / 100, maxUlt: d3.max(u, (r) => r.valor), promHist: Math.round(d3.mean(s, (r) => r.valor) * 100) / 100,
+        min: last.min, max: last.max, optimo: last.optimo, rango: `${f(last.min)}–${f(last.max)}`, ult: last.valor, ultFecha: last.dia,
         pctBajo: Math.round(bajo * 100 / n), pctAlto: Math.round(alto * 100 / n), condicion,
         comentarios: [...new Set(s.map((r) => r.comentario).filter(Boolean))].join(' | ')});
     }
@@ -41,17 +49,19 @@ dash.calc('cond_bloque', {
 
 dash.calc('aforo_bloque', {
   inputs: ['lecturas'], title: 'Aforos por bloque',
-  description: 'Por bloque: aforos, promedio, nominal y rango del gotero, diferencia %, DU (cuarto más bajo / promedio), CU de Christiansen, % fuera de rango, presión promedio de válvula y cola y comentarios de los aforos.',
+  description: 'Por bloque, con los aforos de la última visita (último día con aforos): cantidad, caudal medio de esa visita, nominal y rango del gotero, diferencia %, DU (cuarto más bajo / media), CU de Christiansen, % fuera de rango, goteros sin caudal, última presión de válvula y presión de cola de la última visita, visitas en el período y comentarios.',
   fn: (lecturas) => {
     const rs = lecturas.filter((r) => r.incluida);
-    const pres = d3.rollup(rs.filter((r) => r.tipo !== 'Aforo' && r.estado !== 'Sin rango válido'), (g) => ({prom: d3.mean(g, (r) => r.valor), op: d3.mean(g, (r) => r.optimo)}), (r) => r.bloque_key, (r) => r.tipo);
+    const pres = d3.rollup(ultimas(lecturas).filter((r) => r.tipo !== 'Aforo'), (g) => { const s = [...g].sort((a, b) => (a.fecha < b.fecha ? -1 : 1)), l = s[s.length - 1];
+      return {prom: l.tipo === 'Válvula' ? l.valor : d3.mean(g, (r) => r.valor), op: l.optimo}; }, (r) => r.bloque_key, (r) => r.tipo);
     const out = [];
-    for (const [id, g] of d3.group(rs.filter((r) => r.tipo === 'Aforo'), (r) => r.bloque_key)) {
+    for (const [id, gAll] of d3.group(rs.filter((r) => r.tipo === 'Aforo'), (r) => r.bloque_key)) {
+      const ultDia = d3.max(gAll, (r) => r.dia), g = gAll.filter((r) => r.dia === ultDia);
       const f = g[0], v = g.map((r) => r.valor).sort((a, b) => a - b), n = v.length, prom = d3.mean(v), nominal = d3.mean(g, (r) => r.optimo);
       const q = v.slice(0, Math.max(1, Math.floor(n / 4)));
       const p = pres.get(f.bloque_key), va = p?.get('Válvula'), co = p?.get('Cola');
       out.push({id, campo: f.campo, equipo: f.equipo, equipo_n: f.equipo_n, sector: f.sector, bloque: f.bloque, bloque_key: f.bloque_key,
-        aforos: n, dias: new Set(g.map((r) => r.dia)).size, prom: Math.round(prom * 100) / 100, nominal: Math.round(nominal * 100) / 100,
+        aforos: n, aforosTotal: gAll.length, dias: new Set(gAll.map((r) => r.dia)).size, ultFecha: ultDia, nulos: g.filter((r) => r.valor <= 0.2).length, prom: Math.round(prom * 100) / 100, nominal: Math.round(nominal * 100) / 100,
         min: Math.round(d3.mean(g, (r) => r.min) * 100) / 100, max: Math.round(d3.mean(g, (r) => r.max) * 100) / 100,
         difPct: Math.round((prom / nominal - 1) * 100), du: n >= 4 ? Math.round(d3.mean(q) / prom * 100) : null,
         cu: n >= 4 ? Math.round((1 - d3.sum(v, (x) => Math.abs(x - prom)) / (n * prom)) * 100) : null,
@@ -76,13 +86,13 @@ dash.calc('relacion', {
 
 dash.calc('resumen', {
   inputs: ['lecturas', 'cond_bloque', 'aforo_bloque'], title: 'Resumen por campo y tipo',
-  description: 'Por campo y tipo de medición: lecturas, % en rango, bajo y sobre, promedio, válvulas o colas por condición; en aforos también nominal, DU y CU mediana, bloques con CU bajo 90 % y aforos por bloque.',
+  description: 'Por campo y tipo de medición, con la última visita de cada bloque: lecturas, % en rango, bajo y sobre, valor medio, válvulas o colas por condición; en aforos también nominal, DU y CU mediana, bloques con CU bajo 90 % y aforos por bloque.',
   fn: (lecturas, cond_bloque, aforo_bloque) => {
     const out = [];
-    const campos = [...new Set(lecturas.map((r) => r.campo)), 'Total'];
+    const campos = [...new Set(lecturas.map((r) => r.campo)), 'Total'], ult = ultimas(lecturas);
     for (const campo of campos) for (const tipo of ['Válvula', 'Cola', 'Aforo']) {
       const inC = (r) => campo === 'Total' || r.campo === campo;
-      const rs = lecturas.filter((r) => r.incluida && r.tipo === tipo && r.estado !== 'Sin rango válido' && inC(r));
+      const rs = ult.filter((r) => r.tipo === tipo && inC(r));
       const n = rs.length, pc = (e) => (n ? Math.round(rs.filter((r) => r.estado === e).length * 100 / n) : null);
       const cb = cond_bloque.filter((r) => r.tipo === tipo && inC(r)), ab = aforo_bloque.filter((r) => r.cu != null && inC(r));
       const isA = tipo === 'Aforo', nb = new Set(rs.map((r) => r.bloque_key)).size;
@@ -162,13 +172,12 @@ dash.calc('rangos_valvula', {
 
 dash.calc('semaforo', {
   inputs: ['cond_bloque', 'aforo_bloque', 'lecturas'], title: 'Estado por bloque',
-  description: 'Por bloque medido: presión promedio de válvula y cola frente a su rango, caudal promedio frente al rango del gotero, uniformidad (CU de Christiansen), puntos a revisar y comentarios de terreno.',
+  description: 'Por bloque medido, con su última medición: presión de válvula y cola frente a su rango, caudal del último aforo frente al rango del gotero, uniformidad (CU de Christiansen), puntos a revisar y comentarios de terreno.',
   fn: (cond_bloque, aforo_bloque, lecturas) => {
     const rs = lecturas.filter((r) => r.incluida);
-    const v = d3.rollup(rs.filter((r) => r.tipo === 'Válvula'), (g) => d3.mean(g, (r) => r.valor), (r) => `${r.bloque_key}|${r.dia}`);
-    const sobre = new Set([...d3.rollup(rs.filter((r) => r.tipo === 'Cola'), (g) => d3.max(g, (r) => r.valor), (r) => `${r.bloque_key}|${r.dia}`)]
-      .filter(([k, c]) => v.has(k) && c > v.get(k) + 0.05).map(([k]) => k.slice(0, k.lastIndexOf('|'))));
-    const nulos = new Set(rs.filter((r) => r.tipo === 'Aforo' && r.valor <= 0.2).map((r) => r.bloque_key));
+    const cbv = d3.index(cond_bloque, (r) => r.id);
+    const sobre = new Set(cond_bloque.filter((r) => r.tipo === 'Cola').filter((c) => { const v = cbv.get(`Válvula|${c.bloque_key}`); return v && v.ultFecha === c.ultFecha && c.maxUlt > v.prom + 0.05; }).map((c) => c.bloque_key));
+    const nulos = new Set(aforo_bloque.filter((r) => r.nulos).map((r) => r.bloque_key));
     const com = d3.rollup(rs.filter((r) => r.comentario), (g) => [...new Set(g.map((r) => r.comentario))].slice(0, 4).join(' | '), (r) => r.bloque_key);
     const cb = d3.index(cond_bloque, (r) => r.id), ab = d3.index(aforo_bloque, (r) => r.bloque_key);
     const nivel = (v, a, b) => (v == null || a == null ? '' : v < a ? 'Bajo' : v > b ? 'Alto' : 'En rango');
@@ -190,7 +199,7 @@ dash.calc('semaforo', {
         valvula: va ? va.prom : null, valvulaNivel, cola: co ? co.prom : null, colaNivel, aforo: af ? af.prom : null, aforoNivel,
         cu: af ? af.cu : null, cuNivel: af?.cu == null ? '' : af.cu < 90 ? 'Bajo' : 'En rango',
         motivo: m.length ? m.join(' · ') : 'Sin observaciones', puntos: m.length, comentarios: com.get(bloque_key) || '',
-        colaSobre: sobre.has(bloque_key), nulos: nulos.has(bloque_key)};
+        colaSobre: sobre.has(bloque_key), nulos: nulos.has(bloque_key), ultima: [va?.ultFecha, co?.ultFecha, af?.ultFecha].filter(Boolean).sort().pop() || null};
     });
   }
 });
@@ -213,18 +222,18 @@ dash.calc('observaciones', {
       add('Dato', 'Cobertura', `${g.bloques} de ${pl(g.bloquesCampo, 'bloque medido', 'bloques medidos')} (${cob} %), del ${fdia(g.desde)} al ${fdia(g.hasta)}.`, cob < 50 ? 'Completar la ronda de mediciones en los bloques que faltan.' : 'Mantener la frecuencia de medición.', '', cob < 50 ? 'Media' : 'Baja');
       if (A.lecturas && !V.lecturas && !C.lecturas) add('Atención', 'Aforos sin presiones', 'Hay aforos, pero no se midió presión de válvula ni de cola.', 'Medir presión de válvula y cola en la misma visita del aforo.', '', 'Alta');
       const vb = S.filter((r) => r.valvulaNivel === 'Bajo').map((r) => r.bloque_key), va = S.filter((r) => r.valvulaNivel === 'Alto').map((r) => r.bloque_key);
-      if (vb.length) add('Alerta', 'Válvulas bajo su presión', `${vb.length} de ${pl(V.activos, 'válvula medida', 'válvulas medidas')} ${vb.length === 1 ? 'promedia' : 'promedian'} bajo su mínimo.`, 'Revisar regulación de la válvula, filtros y presión de la caseta; volver a medir.', lista(vb), vb.length / V.activos >= 0.3 ? 'Alta' : 'Media');
-      if (va.length) add('Atención', 'Válvulas sobre su presión', `${va.length} de ${pl(V.activos, 'válvula medida', 'válvulas medidas')} ${va.length === 1 ? 'promedia' : 'promedian'} sobre su máximo.`, 'Bajar la regulación de la válvula a su óptimo.', lista(va), 'Media');
+      if (vb.length) add('Alerta', 'Válvulas bajo su presión', `${vb.length} de ${pl(V.activos, 'válvula medida', 'válvulas medidas')} ${vb.length === 1 ? 'quedó' : 'quedaron'} bajo su mínimo en la última medición.`, 'Revisar regulación de la válvula, filtros y presión de la caseta; volver a medir.', lista(vb), vb.length / V.activos >= 0.3 ? 'Alta' : 'Media');
+      if (va.length) add('Atención', 'Válvulas sobre su presión', `${va.length} de ${pl(V.activos, 'válvula medida', 'válvulas medidas')} ${va.length === 1 ? 'quedó' : 'quedaron'} sobre su máximo en la última medición.`, 'Bajar la regulación de la válvula a su óptimo.', lista(va), 'Media');
       const cbj = S.filter((r) => r.colaNivel === 'Bajo').map((r) => r.bloque_key), cal = S.filter((r) => r.colaNivel === 'Alto').map((r) => r.bloque_key);
-      if (cbj.length) add('Alerta', 'Colas bajo su presión', `${cbj.length} de ${pl(C.activos, 'cola medida', 'colas medidas')} ${cbj.length === 1 ? 'promedia' : 'promedian'} bajo su mínimo.`, 'Revisar fugas y lavado de laterales; confirmar la presión de la válvula.', lista(cbj), 'Alta');
-      if (cal.length) add('Atención', 'Colas sobre su presión', `${cal.length} de ${pl(C.activos, 'cola medida', 'colas medidas')} ${cal.length === 1 ? 'promedia' : 'promedian'} sobre su máximo.`, 'Revisar la regulación y confirmar la lectura de cola.', lista(cal), 'Media');
+      if (cbj.length) add('Alerta', 'Colas bajo su presión', `${cbj.length} de ${pl(C.activos, 'cola medida', 'colas medidas')} ${cbj.length === 1 ? 'quedó' : 'quedaron'} bajo su mínimo en la última medición.`, 'Revisar fugas y lavado de laterales; confirmar la presión de la válvula.', lista(cbj), 'Alta');
+      if (cal.length) add('Atención', 'Colas sobre su presión', `${cal.length} de ${pl(C.activos, 'cola medida', 'colas medidas')} ${cal.length === 1 ? 'quedó' : 'quedaron'} sobre su máximo en la última medición.`, 'Revisar la regulación y confirmar la lectura de cola.', lista(cal), 'Media');
       if (CV?.colaMayor) add('Atención', 'Cola con más presión que la válvula', `En ${CV.colaMayor} de ${pl(CV.pares, 'visita', 'visitas')} la cola marcó más que la válvula el mismo día.`, 'Revisar manómetros y medir la válvula siempre a la salida.', lista(CV.bloques.split(' ; ')), 'Media');
       const qb = S.filter((r) => r.aforoNivel === 'Bajo').map((r) => r.bloque_key), qa = S.filter((r) => r.aforoNivel === 'Alto').map((r) => r.bloque_key);
-      const nul = lecturas.filter((r) => r.campo === campo && r.incluida && r.tipo === 'Aforo' && r.valor <= 0.2);
-      if (nul.length) add('Alerta', 'Goteros sin caudal', `${pl(nul.length, 'aforo marcó', 'aforos marcaron')} 0,2 l/h o menos.`, 'Revisar goteros tapados o líneas sin riego y volver a aforar.', lista([...new Set(nul.map((r) => r.bloque_key))]), 'Alta');
-      if (qb.length) add('Alerta', 'Caudal bajo el rango', `${pl(qb.length, 'bloque promedia', 'bloques promedian')} bajo el mínimo de su gotero.`, 'Revisar obstrucciones y lavar laterales; volver a aforar.', lista(qb), 'Alta');
-      if (qa.length) add('Atención', 'Caudal sobre el rango', `${pl(qa.length, 'bloque promedia', 'bloques promedian')} sobre el máximo de su gotero.`, 'Confirmar el gotero instalado y el caudal nominal cargado en BLUM.', lista(qa), 'Media');
-      if (A.lecturas && !qb.length && !nul.length) add('Bien', 'Caudal en rango', `Los aforos promedian ${String(A.prom).replace('.', ',')} l/h frente a un nominal de ${String(A.nominal).replace('.', ',')} l/h.`, 'Sin acción.', '', '—');
+      const nul = S.filter((r) => r.nulos).map((r) => r.bloque_key);
+      if (nul.length) add('Alerta', 'Goteros sin caudal', `${pl(nul.length, 'bloque tiene', 'bloques tienen')} goteros con 0,2 l/h o menos en su último aforo.`, 'Revisar goteros tapados o líneas sin riego y volver a aforar.', lista(nul), 'Alta');
+      if (qb.length) add('Alerta', 'Caudal bajo el rango', `${pl(qb.length, 'bloque quedó', 'bloques quedaron')} bajo el mínimo de su gotero en el último aforo.`, 'Revisar obstrucciones y lavar laterales; volver a aforar.', lista(qb), 'Alta');
+      if (qa.length) add('Atención', 'Caudal sobre el rango', `${pl(qa.length, 'bloque quedó', 'bloques quedaron')} sobre el máximo de su gotero en el último aforo.`, 'Confirmar el gotero instalado y el caudal nominal cargado en BLUM.', lista(qa), 'Media');
+      if (A.lecturas && !qb.length && !nul.length) add('Bien', 'Caudal en rango', `En el último aforo de cada bloque, los goteros dan ${String(A.prom).replace('.', ',')} l/h frente a un nominal de ${String(A.nominal).replace('.', ',')} l/h.`, 'Sin acción.', '', '—');
       const du = S.filter((r) => r.cuNivel === 'Bajo').map((r) => r.bloque_key);
       if (du.length) add('Atención', 'Uniformidad baja', `${pl(du.length, 'bloque', 'bloques')} con CU bajo 90 % (mediana del campo ${A.cuMed} %).`, 'Revisar goteros tapados y presión al final del lateral.', lista(du), 'Media');
       else if (A.cuMed != null) add('Bien', 'Riego parejo', `CU mediana de ${A.cuMed} % y ningún bloque bajo 90 %.`, 'Sin acción.', '', '—');
@@ -283,7 +292,7 @@ dash.calc('diagnostico', {
       if (d[3] !== 'Alta' && duBajo && d[0] !== 'Riego disparejo') d = [d[0], d[1] + ' Además, la uniformidad (CU) está bajo 90 %.', d[2] + ' Revisar goteros tapados en las hileras más bajas.', d[3] === '—' || d[3] === 'Baja' ? 'Media' : d[3]];
       return {bloque_key: r.bloque_key, campo: r.campo, equipo: r.equipo, sector: r.sector, bloque: r.bloque,
         valvula: r.valvula, valvulaNivel: r.valvulaNivel, cola: r.cola, colaNivel: r.colaNivel, aforo: r.aforo, aforoNivel: r.aforoNivel, cu: r.cu, cuNivel: r.cuNivel,
-        diagnostico: d[0], causa: d[1], accion: d[2], prioridad: d[3], orden: P[d[3]], comentarios: r.comentarios};
+        diagnostico: d[0], causa: d[1], accion: d[2], prioridad: d[3], orden: P[d[3]], comentarios: r.comentarios, ultima: r.ultima};
     });
   }
 });
