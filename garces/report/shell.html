@@ -146,7 +146,7 @@ body { font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Robot
       const text = await new Response(new Blob([new Uint8Array(plain)]).stream().pipeThrough(ds)).text();
       abrir(JSON.parse(text));
     } catch (e) {
-      $('err').textContent = 'Usuario o clave incorrectos.';
+      $('err').textContent = (enc && enc.aviso) || 'Usuario o clave incorrectos.';
       btn.disabled = false; btn.querySelector('span').textContent = 'Entrar al informe';
     }
   }
