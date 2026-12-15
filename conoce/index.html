@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Conoce BLUM · Agenda una demo</title>
+<meta name="description" content="Déjanos tus datos y te mostramos cómo BLUM te ayuda a controlar el riego en terreno.">
+<meta property="og:title" content="Conoce BLUM"><meta property="og:description" content="Te mostramos cómo controlar el riego en terreno con datos reales. Menos de un minuto.">
+<meta property="og:image" content="https://baumappadm.github.io/Dashboard-BLUM/conoce/logo-07.png"><meta name="theme-color" content="#002E2B">
+<link rel="icon" href="favicon.png">
+<style>@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url('f/19fe00c7-cd27-4226-b482-a8eb8d10b76d.woff2') format('woff2')}@font-face{font-family:'Sora';font-style:normal;font-weight:400 800;font-display:swap;src:url('f/d52e2ea6-3c1b-4321-8ed2-84e8b92b463c.woff2') format('woff2')}*{box-sizing:border-box}body{margin:0;background:#002E2B}button{font:inherit}
+.cb-wrap{position:relative;min-height:100svh;background:radial-gradient(120% 80% at 80% 0%,#0B433E 0%,#002E2B 55%,#001f1d 100%);display:flex;flex-direction:column;align-items:center;padding:22px 18px 28px;overflow:hidden;font-family:'IBM Plex Sans',sans-serif;color:#0F1615}
+.cb-topo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.09;mix-blend-mode:screen;pointer-events:none}
+.cb-head{position:relative;width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
+.cb-tag{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#77CFC9}
+.cb-card{position:relative;width:100%;max-width:520px;background:#fff;border-radius:24px;padding:30px 26px 26px;box-shadow:0 30px 80px -24px rgba(0,0,0,.6);overflow:hidden}
+.cb-bar{position:absolute;top:0;left:0;right:0;height:5px;background:#E4F5F3}
+.cb-bar i{display:block;height:100%;background:linear-gradient(90deg,#F64500 0%,#77CFC9 60%,#002E2B 100%);transition:width .45s cubic-bezier(.2,.8,.2,1)}
+.cb-step{animation:cbIn .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes cbIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.cb-count{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#2e8c85;background:#E4F5F3;border-radius:99px;padding:4px 10px;margin-bottom:14px}
+.cb-h{font-family:'Sora',sans-serif;font-size:clamp(23px,6vw,28px);line-height:1.18;font-weight:700;color:#002E2B;margin:0 0 8px;text-wrap:balance}
+.cb-sub{font-size:15px;line-height:1.55;color:#54615E;margin:0 0 22px}
+.cb-input{width:100%;box-sizing:border-box;font-family:'IBM Plex Sans',sans-serif;font-size:18px;padding:15px 16px;border:1.5px solid #DCE3E1;border-radius:14px;outline:none;color:#0F1615;background:#fff;transition:border-color .2s,box-shadow .2s}
+.cb-input:focus{border-color:#77CFC9;box-shadow:0 0 0 4px rgba(119,207,201,.25)}
+.cb-small{font-size:15px;padding:12px 14px;margin-top:12px}
+.cb-chips{display:flex;flex-wrap:wrap;gap:9px}
+.cb-col{flex-direction:column}
+.cb-chip{font-family:'IBM Plex Sans',sans-serif;font-size:15px;font-weight:500;text-align:left;padding:12px 16px;border-radius:14px;cursor:pointer;transition:transform .12s,background .2s,border-color .2s}
+.cb-chip:hover{border-color:#77CFC9!important}
+.cb-chip:active{transform:scale(.98)}
+.cb-err{font-size:13.5px;color:#C30016;margin:12px 0 0}
+.cb-nav{display:flex;justify-content:space-between;align-items:center;margin-top:24px;gap:12px}
+.cb-btn{font-family:'Sora',sans-serif;font-size:15.5px;font-weight:700;color:#fff;background:#002E2B;border:none;border-radius:99px;padding:15px 26px;cursor:pointer;transition:transform .12s,opacity .2s;text-decoration:none;display:inline-block;text-align:center}
+.cb-btn:hover{background:#0B433E}
+.cb-btn:active{transform:scale(.98)}
+.cb-btn:disabled{opacity:.6}
+.cb-back{background:none;border:none;color:#54615E;font-size:14.5px;cursor:pointer;padding:8px 0}
+.cb-done{text-align:center;padding:12px 0 4px}
+.cb-check{width:64px;height:64px;border-radius:50%;background:#77CFC9;color:#002E2B;font-size:32px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:6px auto 18px;animation:cbPop .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes cbPop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+.cb-wa{background:#77CFC9;color:#002E2B;width:100%;box-sizing:border-box;margin-top:4px}
+.cb-wa:hover{background:#8fd9d4}
+.cb-link{display:block;margin-top:16px;font-size:14px;color:#2e8c85;text-decoration:none;font-weight:600}
+.cb-foot{position:relative;margin-top:22px;font-size:12px;color:rgba(255,255,255,.6)}
+.cb-foot a{color:rgba(255,255,255,.85)}
+@media (min-width:640px){.cb-wrap{justify-content:center}.cb-card{padding:40px 38px 32px}}
+
+.cb-chip.on{border-color:#002E2B!important;background:#002E2B;color:#fff}.cb-chip{border:1.5px solid #DCE3E1;background:#fff;color:#0F1615}
+.hide{display:none}</style></head><body>
+<main class="cb-wrap">
+<img src="patron-topografico.png" alt="" class="cb-topo">
+<header class="cb-head"><a href="https://www.blumapps.com" aria-label="BLUM"><img src="logo-07.png" alt="blum" style="height:30px;display:block"></a><span class="cb-tag">Riego eficiente que da frutos</span></header>
+<section class="cb-card"><div class="cb-bar"><i id="bar" style="width:0%"></i></div><div id="step"></div></section>
+<footer class="cb-foot">Tus datos solo se usan para contactarte. <a href="https://www.blumapps.com/privacidad">Privacidad</a></footer>
+</main>
+<script>
+const FORM='https://docs.google.com/forms/d/e/1FAIpQLSdry3GhQT_CMqUOuPr_H1xBHJ3elffX80gAVcMTtrqzopNDsQ/formResponse';
+const E={nombre:'entry.1264072244',empresa:'entry.105854689',contacto:'entry.1168069209',pais:'entry.1732693465',cultivo:'entry.1042832636',hectareas:'entry.928233144',resolver:'entry.919485192',origen:'entry.55548299'};
+const ORIGEN={instagram:'Instagram',ig:'Instagram',linkedin:'LinkedIn',li:'LinkedIn',web:'Web o Google',google:'Web o Google',recomendacion:'Recomendación de alguien',feria:'Feria o evento',evento:'Feria o evento'};
+const HA=['Menos de 100 ha','100 a 200 ha','200 a 500 ha','500 a 1.000 ha','Más de 1.000 ha'];
+const CULT=['Arándano','Cerezo','Nogal','Palto','Uva','Cítricos','Manzano','Almendro','Hortalizas'];
+const DOL=['Saber si mi equipo riega como debe','Detectar fallas antes de que dañen el cultivo','Tener las mediciones ordenadas y en un solo lugar','Controlar al personal en terreno','Ahorrar agua y energía'];
+const PAIS=['Chile','Perú','México','Otro'];
+const src=(new URLSearchParams(location.search).get('src')||'').toLowerCase().trim();
+const origen=ORIGEN[src]||'Web o Google';
+const d={nombre:'',empresa:'',hectareas:'',cultivos:[],cultivoOtro:'',dolores:[],doloresOtro:'',contacto:'',pais:'Chile',region:'',website:''};
+let step=0,done=false,sending=false,err='';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const first=()=>d.nombre.trim().split(/\s+/)[0]||'';
+const S=()=>[
+ {k:'nombre',t:'Hola 👋 ¿Cómo te llamas?',s:'Te tomará menos de un minuto.',ok:()=>d.nombre.trim().length>=2,e:'Escribe tu nombre para continuar.'},
+ {k:'empresa',t:(first()?first()+', ¿':'¿')+'en qué empresa o campo trabajas?',s:'Así sabemos a quién preparar la demo.',ok:()=>d.empresa.trim().length>=2,e:'Cuéntanos el nombre de la empresa o del campo.'},
+ {k:'hectareas',t:'¿Cuántas hectáreas riegan?',s:'Un aproximado está perfecto.',ok:()=>!!d.hectareas,e:'Elige una opción.'},
+ {k:'cultivo',t:'¿Qué cultivos tienen?',s:'Puedes elegir varios.',ok:()=>d.cultivos.length>0||d.cultivoOtro.trim().length>1,e:'Elige al menos un cultivo o escríbelo.'},
+ {k:'dolor',t:'¿Qué te gustaría resolver en tu riego?',s:'Elige lo que más te importa hoy.',ok:()=>d.dolores.length>0||d.doloresOtro.trim().length>2,e:'Elige al menos una opción o escríbela.'},
+ {k:'contacto',t:'¿Dónde te contactamos?',s:'Te escribimos en menos de 48 horas, sin compromiso.',ok:()=>{const v=d.contacto.trim();return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)||v.replace(/\D/g,'').length>=8},e:'Ingresa un WhatsApp (con código de país) o un correo válido.'}];
+const chip=(g,v,on)=>`<button type="button" class="cb-chip ${on?'on':''}" data-g="${g}" data-v="${esc(v)}" aria-pressed="${on}">${on?'✓ ':''}${esc(v)}</button>`;
+const inp=(k,ph,cls='',attrs='')=>`<input class="cb-input ${cls}" data-k="${k}" value="${esc(d[k])}" placeholder="${esc(ph)}" ${attrs}>`;
+function render(animate){
+  const st=S(),c=st[step],last=step===st.length-1;
+  document.getElementById('bar').style.width=(done?100:Math.round(step/st.length*100))+'%';
+  const el=document.getElementById('step');
+  if(done){el.innerHTML=`<div class="cb-step cb-done"><div class="cb-check">✓</div><h1 class="cb-h">¡Listo${first()?', '+esc(first()):''}!</h1><p class="cb-sub">Recibimos tus datos. Te contactamos en menos de 48 horas para mostrarte BLUM con datos reales de riego.</p><a class="cb-btn cb-wa" href="https://wa.link/l88bq2" target="_blank" rel="noopener">Escríbenos ahora por WhatsApp</a><a class="cb-link" href="https://www.blumapps.com">Conoce más en blumapps.com →</a></div>`;return}
+  let body='';
+  if(c.k==='nombre')body=inp('nombre','Nombre y apellido','','autocomplete="name"');
+  if(c.k==='empresa')body=inp('empresa','Empresa o campo','','autocomplete="organization"');
+  if(c.k==='hectareas')body=`<div class="cb-chips cb-col">${HA.map(h=>chip('ha',h,d.hectareas===h)).join('')}</div>`;
+  if(c.k==='cultivo')body=`<div class="cb-chips">${CULT.map(x=>chip('cultivos',x,d.cultivos.includes(x))).join('')}</div>${inp('cultivoOtro','Otro cultivo','cb-small')}`;
+  if(c.k==='dolor')body=`<div class="cb-chips cb-col">${DOL.map(x=>chip('dolores',x,d.dolores.includes(x))).join('')}</div>${inp('doloresOtro','Otra cosa (opcional)','cb-small')}`;
+  if(c.k==='contacto')body=inp('contacto','WhatsApp (+56 9…) o correo','','autocomplete="email" inputmode="email"')+`<div class="cb-chips" style="margin-top:14px">${PAIS.map(p=>chip('pais',p,d.pais===p)).join('')}</div>${inp('region','Región o zona (opcional)','cb-small')}<input data-k="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px">`;
+  el.innerHTML=`<div class="cb-step" ${animate?'':'style="animation:none"'}><span class="cb-count">${step+1} de ${st.length}</span><h1 class="cb-h">${esc(c.t)}</h1><p class="cb-sub">${c.s}</p>${body}${err?`<p role="alert" class="cb-err">${esc(err)}</p>`:''}<div class="cb-nav">${step>0?'<button type="button" class="cb-back" id="back">← Atrás</button>':'<span></span>'}${c.k!=='hectareas'?`<button type="button" class="cb-btn" id="next" ${sending?'disabled':''}>${sending?'Enviando…':last?'Quiero conocer BLUM':'Continuar'}</button>`:''}</div></div>`;
+  if(animate){const f=el.querySelector('input.cb-input');if(f)setTimeout(()=>f.focus(),250)}
+}
+function go(n){step=n;err='';render(true)}
+async function next(){
+  const st=S(),c=st[step];if(!c.ok()){err=c.e;render(false);return}
+  if(step<st.length-1){go(step+1);return}
+  if(d.website){done=true;render(true);return}
+  sending=true;render(false);
+  const b=new URLSearchParams();
+  b.append(E.nombre,d.nombre.trim());b.append(E.empresa,d.empresa.trim());b.append(E.contacto,d.contacto.trim());
+  b.append(E.pais,[d.pais,d.region.trim()].filter(Boolean).join(' · '));
+  b.append(E.cultivo,[...d.cultivos,d.cultivoOtro.trim()].filter(Boolean).join(', '));
+  b.append(E.hectareas,d.hectareas);b.append(E.resolver,[...d.dolores,d.doloresOtro.trim()].filter(Boolean).join(' · '));b.append(E.origen,origen);
+  try{await fetch(FORM,{method:'POST',mode:'no-cors',body:b});done=true}catch(e){err='No pudimos enviar tus datos. Revisa tu conexión e inténtalo de nuevo.'}
+  sending=false;render(true);
+}
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)d[k]=e.target.value});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='next'){next();return}if(b.id==='back'){go(step-1);return}
+  const g=b.dataset.g,v=b.dataset.v;if(!g)return;
+  if(g==='ha'){d.hectareas=v;render(false);setTimeout(()=>go(step+1),220);return}
+  if(g==='pais'){d.pais=v;render(false);return}
+  d[g]=d[g].includes(v)?d[g].filter(x=>x!==v):[...d[g],v];render(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();next()}});
+render(true);
+</script></body></html>
